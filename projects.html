@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Projects — Open Congress</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<div id="nav"></div>
+<h1>Projects</h1>
+<p class="sub">Collections of bills around a theme, with commentary. Each project’s bill details update automatically; the write-up is editorial.</p>
+<input id="find" type="search" placeholder="Search projects" style="margin-bottom:12px">
+<div id="list"></div>
+<p class="foot" id="msg"></p>
+<script src="site.js"></script>
+<script>
+(async function(){
+  var esc=Site.esc,P=[];Site.nav("projects");
+  try{P=(await Site.json("data/projects/index.json")).projects||[]}catch(e){}
+  function draw(){
+    var q=document.getElementById("find").value.toLowerCase().trim();
+    var rows=P.filter(function(p){return!q||(p.title+" "+p.summary).toLowerCase().indexOf(q)>-1});
+    document.getElementById("list").innerHTML=rows.map(function(p){
+      return'<div class="row"><div class="t"><a href="project.html?p='+encodeURIComponent(p.slug)+'"><b>'+esc(p.title)+'</b></a></div>'+
+        (p.summary?'<div class="tt">'+esc(p.summary)+"</div>":"")+
+        '<div class="m">'+(p.date?esc(p.date)+" · ":"")+p.n+" bill"+(p.n===1?"":"s")+"</div></div>"}).join("")||
+      '<p class="small">'+(P.length?"No projects match.":"No projects yet. Add a .txt file to the projects folder of the repository and it will appear after the next build.")+"</p>";
+  }
+  document.getElementById("find").oninput=draw;draw();
+})();
+</script>
+</body>
+</html>

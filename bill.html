@@ -96,6 +96,9 @@ function card(k,v,d){return'<div class="card"><div class="k">'+esc(k)+'</div><di
   if(det&&(det.p||(det.s||[]).length)){
     meta+='<div class="bm"><h3>Subjects</h3>'+(det.p?'<div class="bmr"><span class="bml">Policy area</span><a class="chip pa" href="bills.html?congress='+CG+"&view=subjects&area="+encodeURIComponent(det.p)+'">'+esc(det.p)+"</a></div>":"")+
       ((det.s||[]).length?'<div class="bmr"><span class="bml">Legislative subjects</span><span class="chips" style="margin:0">'+(det.s||[]).map(function(s){return'<a class="chip" href="bills.html?congress='+CG+"&view=subjects&subject="+encodeURIComponent(s)+'">'+esc(s)+"</a>"}).join("")+"</span></div>":"")+"</div>"}
+  try{var BP=await Site.json("data/projects/bybill.json"),PI=await Site.json("data/projects/index.json"),ps=BP[CG+" "+ty+" "+n]||[];
+    if(ps.length){var tl={};PI.projects.forEach(function(p){tl[p.slug]=p.title});
+      meta+='<div class="bm"><h3>Featured in projects</h3>'+ps.map(function(sl){return'<div class="bmc"><a class="chip" href="project.html?p='+encodeURIComponent(sl)+'">'+esc(tl[sl]||sl)+"</a></div>"}).join("")+"</div>"}}catch(e){}
   if(meta){document.getElementById("meta").innerHTML=meta;document.getElementById("meta").style.display=""}
   DET=det||null;var acts=(det&&det.a)||[];
   document.querySelector('#btabs [data-t="act"]').textContent="Actions ("+acts.length+")";

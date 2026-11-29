@@ -92,7 +92,8 @@
       '<div class="tab' + (active === "relationships" ? " on" : "") + '"><button type="button" data-href="relationships.html">Relationships</button></div>' +
       '<div class="tab' + (active === "compare" ? " on" : "") + '"><button type="button" data-href="compare.html">Compare</button></div>' +
       '<div class="tab' + (active === "data" ? " on" : "") + '"><button type="button" data-href="data.html">Data</button></div>' +
-      '<div class="tab' + (active === "you" ? " on" : "") + '"><button type="button" data-href="you.html">Rep. You</button></div></nav>';
+      '<div class="tab' + (active === "you" ? " on" : "") + '"><button type="button" data-href="you.html">Rep. You</button></div>' +
+      '<div class="tab' + (active === "projects" ? " on" : "") + '"><button type="button" data-href="projects.html">Projects</button></div></nav>';
     host.querySelectorAll("[data-href]").forEach(function (b) { b.addEventListener("click", function () { location.href = b.dataset.href; }); });
     var tabs = host.querySelectorAll(".dd");
     function closeAll() {

@@ -135,3 +135,5 @@ a.chip:hover,button.subj:hover{background:#eef2f7}
 .bms a{color:var(--muted);text-decoration:none}.bms a:hover{text-decoration:underline}
 .bmr{margin:0 0 10px}.bml{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
 a.chip.pa{background:#fff6d6;border-color:#e6c75a}
+.bmr{display:flex;flex-direction:column;align-items:flex-start}
+@media (min-width:700px) and (max-width:1100px){.tab>button{padding:7px 6px;font-size:14px}}

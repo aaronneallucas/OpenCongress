@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Project — Open Congress</title>
+<link rel="stylesheet" href="site.css">
+<style>
+.prose p{margin:0 0 12px;line-height:1.6}.prose h2{margin:22px 0 8px}.prose h3{margin:18px 0 6px}.prose h4{margin:14px 0 4px}
+.prose ul,.prose ol{margin:0 0 12px 22px;line-height:1.6}.prose blockquote{margin:0 0 12px;padding:2px 14px;border-left:3px solid var(--line,#d0d5dd);color:var(--muted)}
+.prose hr{border:0;border-top:1px solid var(--line,#d0d5dd);margin:18px 0}.prose code{background:#f1f3f6;padding:1px 5px;border-radius:4px;font-size:.92em}
+.note{font-size:14px;color:var(--muted);margin-top:3px}.gh{margin:22px 0 6px}
+</style>
+</head>
+<body>
+<div id="nav"></div>
+<p class="small"><a href="projects.html">← All projects</a></p>
+<h1 id="h">Project</h1>
+<p class="sub" id="sub"></p>
+<div class="panel prose" id="body" style="display:none"></div>
+<div class="cards" id="cards"></div>
+<div id="items"></div>
+<p class="foot" id="msg">The write-up is by the site author. Titles, sponsors, votes and status come from Congress.gov and Senate.gov data and update automatically.</p>
+<script src="site.js"></script>
+<script>
+(async function(){
+  var esc=Site.esc,slug=Site.qs().get("p")||"",P;Site.nav("projects");
+  try{P=await Site.json("data/projects/"+encodeURIComponent(slug)+".json")}catch(e){document.getElementById("h").textContent="Project not found";return}
+  var CG0=P.congress||119;
+  document.title=P.title+" — Open Congress";
+  document.getElementById("h").textContent=P.title;
+  document.getElementById("sub").textContent=[P.date,P.author].filter(Boolean).join(" · ")+(P.summary?((P.date||P.author)?" — ":"")+P.summary:"");
+
+  /* ---- write-up formatting: headings, lists, quotes, bold, italics, links, code ---- */
+  function safeUrl(u){u=u.trim();return/^(https?:\/\/|mailto:)/i.test(u)||/^[\w./-]+\.html(\?[^\s]*)?$/.test(u)?u:null}
+  function site(ref){ref=ref.trim();var m;
+    if(m=/^member:\s*(\S.*)$/i.exec(ref))return"member.html?id="+encodeURIComponent(m[1].trim());
+    if(m=/^committee:\s*([a-z]{4}\d\d)$/i.exec(ref))return Site.committeeHref(CG0,m[1].toLowerCase());
+    if(m=/^(?:(\d{2,3})\s+)?PN\s*(\d+)(?:-(\d+))?$/i.exec(ref))return Site.nomHref(+(m[1]||CG0),m[2],m[3]||"");
+    if(m=/^(?:(\d{2,3})\s+)?([A-Za-z.]+)\s*(\d+)$/.exec(ref)){var ty=m[2].replace(/\./g,"").toUpperCase();return"bill.html?congress="+(m[1]||CG0)+"&type="+ty+"&number="+m[3]}
+    return null}
+  function inline(t){
+    var hold=[];function keep(h){hold.push(h);return"\u0000"+(hold.length-1)+"\u0000"}
+    t=t.replace(/`([^`]+)`/g,function(_,c){return keep("<code>"+esc(c)+"</code>")});
+    t=t.replace(/\[\[([^\]]+)\]\]/g,function(_,r){var u=site(r);return keep(u?'<a href="'+esc(u)+'">'+esc(r.replace(/^(member|committee):\s*/i,"").trim())+"</a>":esc(r))});
+    t=t.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,function(_,a,u){var s=safeUrl(u);return keep(s?'<a href="'+esc(s)+'"'+(/^https?:/i.test(s)?' target="_blank" rel="noopener"':"")+">"+esc(a)+"</a>":esc(a))});
+    t=t.replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g,function(u){return keep('<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(u)+"</a>")});
+    t=esc(t);
+    t=t.replace(/\*\*\*(.+?)\*\*\*/g,"<strong><em>$1</em></strong>").replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>")
+       .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g,"$1<em>$2</em>").replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g,"$1<em>$2</em>").replace(/~~(.+?)~~/g,"<s>$1</s>");
+    return t.replace(/\u0000(\d+)\u0000/g,function(_,i){return hold[+i]});
+  }
+  function blocks(txt){
+    return txt.split(/\n\s*\n/).map(function(b){b=b.replace(/\s+$/,"");if(!b.trim())return"";
+      var ls=b.split("\n"),m;
+      if(/^\*\*\*+$|^---+$/.test(b.trim()))return"<hr>";
+      if(ls.length===1&&(m=/^(#{1,3})\s+(.*)$/.exec(b)))return"<h"+(m[1].length+1)+">"+inline(m[2])+"</h"+(m[1].length+1)+">";
+      if(ls.every(function(l){return/^\s*[-*•]\s+/.test(l)}))return"<ul>"+ls.map(function(l){return"<li>"+inline(l.replace(/^\s*[-*•]\s+/,""))+"</li>"}).join("")+"</ul>";
+      if(ls.every(function(l){return/^\s*\d+[.)]\s+/.test(l)}))return"<ol>"+ls.map(function(l){return"<li>"+inline(l.replace(/^\s*\d+[.)]\s+/,""))+"</li>"}).join("")+"</ol>";
+      if(ls.every(function(l){return/^\s*>/.test(l)}))return"<blockquote><p>"+inline(ls.map(function(l){return l.replace(/^\s*>\s?/,"")}).join("\n")).replace(/\n/g,"<br>")+"</p></blockquote>";
+      return"<p>"+inline(b).replace(/\n/g,"<br>")+"</p>"}).join("");
+  }
+  var html=blocks(P.body||"");
+  if(html){var bd=document.getElementById("body");bd.innerHTML=html;bd.style.display=""}
+
+  /* ---- items: load what each needs, once ---- */
+  var IT=P.items||[],DIR={},cache={};
+  function J(p){if(!cache[p])cache[p]=Site.json(p).catch(function(){return null});return cache[p]}
+  try{(await Site.json("data/members/directory.json")).forEach(function(e){DIR[e.id]=e})}catch(e){}
+  var info=await Site.congresses();
+  var lawMap={};
+  await Promise.all(IT.filter(function(i){return i.k==="bill"}).map(function(i){return i.cg}).filter(function(c,i,a){return a.indexOf(c)===i}).map(async function(cg){
+    var j=await J("data/laws/"+cg+".json");((j&&j.laws)||[]).forEach(function(l){lawMap[cg+" "+l.type+" "+l.number]=l})}));
+  var tally={bill:0,vote:0,member:0,nomination:0,hearing:0,committee:0},party={D:0,R:0,I:0},law=0;
+
+  function memberFind(ref){var r=ref.trim().toLowerCase();if(DIR[ref.trim()])return DIR[ref.trim()];
+    return Object.keys(DIR).map(function(k){return DIR[k]}).filter(function(e){return(e.first+" "+e.last).toLowerCase()===r||(e.last+", "+e.first).toLowerCase()===r})[0]||null}
+  async function render(i){
+    var note=i.note?'<div class="note">'+esc(i.note)+"</div>":"";
+    function row(t,sub,meta){return'<div class="row"><div class="t">'+t+"</div>"+(sub?'<div class="tt">'+sub+"</div>":"")+(meta?'<div class="m">'+meta+"</div>":"")+note+"</div>"}
+    if(i.k==="bill"){
+      var r=await Site.billRow(i.cg,i.t,i.n),L=lawMap[i.cg+" "+i.t+" "+i.n],sp=r&&DIR[r.s];if(L)law++;
+      if(sp)party[sp.party==="D"||sp.party==="R"?sp.party:"I"]++;
+      return row('<a href="bill.html?congress='+i.cg+"&type="+i.t+"&number="+i.n+'"><b>'+esc(Site.billLabel(i.t+" "+i.n))+"</b></a> <span class=\"small\">"+Site.ordinal(i.cg)+" Congress</span>"+(L?' <span class="pill y">Law '+esc(L.law||"")+"</span>":""),
+        r&&r.t?esc(Site.clip(r.t,200)):'<span class="dim">Title not collected yet</span>',
+        (r&&r.d?"Introduced "+esc(Site.fmtDate(r.d)):"")+(sp?" · Sponsor: "+esc(sp.first+" "+sp.last)+" ("+esc(sp.party||"?")+")":""))}
+    if(i.k==="vote"){
+      var list=await J("data/"+i.ch+"/"+i.cg+"/index.json"),v=(list||[]).filter(function(x){return x.session===i.ss&&x.roll===i.roll})[0];
+      var h='<a href="'+Site.voteHref(i.ch,i.cg,i.ss,i.roll)+'"><b>'+esc(Site.chamberName(i.ch))+" roll call "+i.roll+"</b></a>";
+      if(!v)return row(h,'<span class="dim">Vote not collected yet</span>',Site.ordinal(i.cg)+" Congress, session "+i.ss);
+      return row(h+(v.result?' <span class="pill '+(/pass|agree|confirm|adopt/i.test(v.result)?"y":"g")+'">'+esc(v.result)+"</span>":""),
+        esc((v.question||"")+(v.bill?" — "+Site.billLabel(v.bill):"")),esc(Site.fmtDate(v.date))+" · Yes "+(v.yes!=null?v.yes:"?")+" · No "+(v.no!=null?v.no:"?"))}
+    if(i.k==="member"){
+      var e=memberFind(i.ref);if(!e)return row("<b>"+esc(i.ref)+"</b>",'<span class="dim">Member not found in the directory</span>',"");
+      var cgs=Object.keys(e.c||{}).map(Number).sort(function(a,b){return b-a}),c=e.c[cgs[0]]||{};
+      var p=c.party||e.party||"?";
+      return row('<a href="member.html?id='+encodeURIComponent(e.id)+'"><b>'+esc((c.chamber==="senate"?"Sen. ":"Rep. ")+e.first+" "+e.last)+'</b></a> <span class="badge '+(p==="D"||p==="R"?p:"I")+'">'+esc(p)+"</span>",
+        "",esc((c.state||e.state||"")+(c.chamber==="house"&&c.district?"-"+c.district:""))+(cgs.length?" · "+Site.ordinal(cgs[0])+" Congress":""))}
+    if(i.k==="nomination"){
+      var nl=await J("data/nominations/"+i.cg+".json"),r2=((nl&&nl.items)||[]).filter(function(x){return String(x.n)===String(i.n)&&String(x.p||"")===String(i.p||"")})[0];
+      var lab="PN "+i.n+(i.p?"-"+i.p:""),hh='<a href="'+Site.nomHref(i.cg,i.n,i.p)+'"><b>'+esc(lab)+"</b></a>";
+      if(!r2)return row(hh,'<span class="dim">Nomination not collected yet</span>',Site.ordinal(i.cg)+" Congress");
+      var st=Site.NOM_STATUS[Site.nomStatus(r2).k];
+      return row(hh+' <span class="pill '+st[1]+'" style="font-size:11px;padding:1px 8px">'+esc(st[0])+"</span>",esc(Site.clip(r2.d,220)),esc(r2.o||"")+(r2.r?" · Received "+esc(Site.fmtDate(r2.r)):""))}
+    if(i.k==="hearing"){
+      var hl=await J("data/hearings/"+i.cg+".json"),m=((hl&&hl.meetings)||[]).filter(function(x){return x.id===String(i.id)})[0];
+      var hl2='<a href="'+Site.hearingHref(i.cg,i.id)+'"><b>'+esc(m?m.ti||"Meeting "+i.id:"Meeting "+i.id)+"</b></a>";
+      if(!m)return row(hl2,'<span class="dim">Hearing not collected yet</span>',"");
+      return row(hl2,esc((m.com||[]).map(function(c){return c.n}).join(", ")),esc(m.ty||"Meeting")+" · "+esc(Site.fmtDate(m.dt))+" · "+esc(Site.chamberName(m.ch)))}
+    if(i.k==="committee"){
+      var cl=await J("data/committees/"+i.cg+".json"),cm=((cl&&cl.committees)||[]).filter(function(x){return x.c===i.code})[0];
+      return row('<a href="'+Site.committeeHref(i.cg,i.code)+'"><b>'+esc(cm?cm.n:i.code)+"</b></a>","",cm?esc(Site.chamberName(cm.ch)+" · "+Site.ordinal(i.cg)+" Congress")+(cl.counts&&cl.counts[i.code]!=null?" · "+cl.counts[i.code]+" bills":""):"")}
+    return"";
+  }
+  var HEAD={bill:"Bills",vote:"Votes",member:"Members",nomination:"Nominations",hearing:"Hearings and meetings",committee:"Committees"};
+  var grouped=IT.some(function(i){return i.g}),out="",last="\u0001";
+  var rendered=await Promise.all(IT.map(render));
+  IT.forEach(function(i,n){tally[i.k]++;
+    var g=grouped?(i.g||""):HEAD[i.k];
+    if(g!==last){out+=g?'<h2 class="gh">'+esc(g)+"</h2>":"";last=g}
+    out+=rendered[n]});
+  document.getElementById("items").innerHTML=out||'<p class="small">Nothing listed yet.</p>';
+  var cards=[];
+  Object.keys(HEAD).forEach(function(k){if(tally[k])cards.push([HEAD[k],tally[k]])});
+  if(tally.bill){cards.push(["Bills signed into law",law]);cards.push(["Bill sponsors: D / R / other",party.D+" / "+party.R+" / "+party.I])}
+  document.getElementById("cards").innerHTML=cards.map(function(c){return'<div class="card"><div class="k">'+c[0]+'</div><div class="v">'+c[1]+"</div></div>"}).join("");
+})();
+</script>
+</body>
+</html>
