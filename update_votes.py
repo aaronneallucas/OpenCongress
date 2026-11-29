@@ -701,6 +701,7 @@ def tracked_congresses(cgs):
 
 
 FINAL_DAYS = 14
+LEG_FULL_DAYS = int(os.environ.get("LEG_FULL_DAYS", "30") or 30)
 
 
 def congress_end(cg):
@@ -785,19 +786,44 @@ def update_legislation(dirmap, keep, budget, refresh_days, force=()):
         data = {"updated": today.isoformat(),
                 "tracked": sorted(set(prev.get("tracked") or []) | set(mine)),
                 "congresses": dict(prev.get("congresses") or {})}
+        # Incremental read: the lists come newest first, so when every Congress we keep for this member was read in full
+        # recently, only the first page or two are needed (stop once a page reaches a bill already saved). A full read of
+        # everything is done for new members, new Congresses, forced backfills, and every LEG_FULL_DAYS days.
+        def due_full(cg):
+            sl = (prev.get("congresses") or {}).get(str(cg)) or {}
+            if cg in force or not sl.get("full"):
+                return True
+            try:
+                return (today - datetime.date.fromisoformat(sl["full"])).days >= LEG_FULL_DAYS
+            except ValueError:
+                return True
+        full = any(due_full(cg) for cg in mine)
         for cg in mine:
-            data["congresses"][str(cg)] = {"sponsored": [], "cosponsored": [], "asof": today.isoformat()}
+            old_slot = (prev.get("congresses") or {}).get(str(cg)) or {}
+            if full or not old_slot:
+                data["congresses"][str(cg)] = {"sponsored": [], "cosponsored": [], "asof": today.isoformat(), "full": today.isoformat()}
+            else:
+                data["congresses"][str(cg)] = {"sponsored": list(old_slot.get("sponsored") or []), "cosponsored": list(old_slot.get("cosponsored") or []),
+                                               "asof": today.isoformat(), "full": old_slot.get("full")}
         try:
             for kind, k in (("sponsored", "sponsoredLegislation"), ("cosponsored", "cosponsoredLegislation")):
-                items, _ = paged("/member/%s/%s-legislation" % (e["id"], kind),
-                                 lambda j, k=k: find_list(j, k),
-                                 lambda x: (x.get("congress"), x.get("type"), x.get("number")),
-                                 max_pages=40, quiet=True)
-                tot[kind] += len(items)
-                for x in items:
-                    cg = x.get("congress")
-                    if cg in mine:
-                        slot = data["congresses"][str(cg)]
+                known = {}
+                for cg in mine:
+                    for it in data["congresses"][str(cg)][kind]:
+                        known[(cg, it.get("type"), str(it.get("number")))] = it
+                offset, seen, pages = 0, set(), 0
+                while True:
+                    j = get("/member/%s/%s-legislation" % (e["id"], kind), offset=offset)
+                    page = find_list(j, k) if j else []
+                    pages += 1
+                    fresh = [x for x in page if (x.get("congress"), x.get("type"), str(x.get("number"))) not in seen]
+                    seen.update((x.get("congress"), x.get("type"), str(x.get("number"))) for x in fresh)
+                    tot[kind] += len(fresh)
+                    unknown, hit = 0, False
+                    for x in fresh:
+                        cg = x.get("congress")
+                        if cg not in mine:
+                            continue
                         item = {"type": x.get("type"), "number": str(x.get("number")),
                                 "title": (x.get("title") or "")[:300],
                                 "date": x.get("introducedDate")}
@@ -806,7 +832,25 @@ def update_legislation(dirmap, keep, budget, refresh_days, force=()):
                         if lm:
                             item["law"] = lm.group(2)
                             item["lawDate"] = la.get("actionDate")
-                        slot[kind].append(item)
+                        key = (cg, item["type"], item["number"])
+                        slot = data["congresses"][str(cg)][kind]
+                        if key in known:
+                            hit = True
+                            slot[slot.index(known[key])] = item
+                        else:
+                            slot.append(item)
+                            unknown += 1
+                        known[key] = item
+                    if len(page) < 250 or not fresh:
+                        break
+                    if not full:
+                        ds = [x.get("introducedDate") for x in fresh if x.get("introducedDate")]
+                        newest_first = len(ds) < 2 or ds[0] >= ds[-1]
+                        if newest_first and (hit or unknown == 0):
+                            break
+                    offset += 250
+                    if pages >= 40:
+                        break
         except Exception as ex:
             log("  legislation failed for", e["id"], ex)
             continue
@@ -1367,6 +1411,7 @@ def update_nominations(cgs, budget):
         path = os.path.join(OUT, "nominations", "%d.json" % cg)
         old = load_json(path, {})
         if old.get("final"):
+            log("Nominations: Congress %d is already final (fully read after it ended), skipped." % cg)
             continue
         rows, offset, finished, first = {}, 0, False, None
         while not spent(start, budget):
@@ -1443,6 +1488,7 @@ def update_hearings(cgs, budget):
         path = os.path.join(OUT, "hearings", "%d.json" % cg)
         old = load_json(path, {})
         if old.get("final"):
+            log("Hearings: Congress %d is already final (fully read after it ended), skipped." % cg)
             continue
         have = {m["id"]: m for m in (old.get("meetings") or [])}
         listed = {}
