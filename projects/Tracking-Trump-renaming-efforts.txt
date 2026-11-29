@@ -1,7 +1,7 @@
 ﻿Title: Every Effort to put Trump’s Name and Face on Something
 Date: 2026-11-29
 Author: Aaron Lucas
-Summary: The bill caught people’s attention, but largely flopped in Congress.
+Summary: The bills caught people’s attention, but largely flopped in Congress.
 Congress: 119
 
 Bills:
@@ -14,8 +14,10 @@ HR 8054 | Name the Palm Beach airport after Trump (later succeeded, but not beca
 118 HR 8620 | To put Trump’s face on the $500 bill. This bill was filed in 2024 before Trump was re-elected.
 118 HR 8750 | To rename all coastal water after Donald Trump, also filed before he was re-elected in 2024.
 ---
-#Tracking the efforts to rename things after Trump
+# Tracking the efforts to rename things after Trump
 
-this project tracks all of the bills that are intended to rename something after Trump, or place his face onto something. This includes effort ranging from renaming airports to putting his face on Mount Rushmore.
+This project tracks all of the bills that are intended to rename something after Trump, or place his face onto something. This includes effort ranging from renaming airports to putting his face on Mount Rushmore.
 
-This project is currently under maintenance.
+This project is currently being built from scratch.
+
+Sources: [Full List of GOP Bills to Put Trump’s Name or Face on Things] (https://www.newsweek.com/full-list-gop-efforts-put-trumps-name-face-things-2105146) at _Newsweek_
