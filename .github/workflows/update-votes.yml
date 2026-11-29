@@ -5,28 +5,49 @@ on:
     - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
+      tasks:
+        description: "Tasks to run, comma separated, or all. Choices: votes, legislation, summaries, titles, laws, nominations, hearings, committees, billdetails, contacts"
+        default: "all"
       max_new:
         description: "Max new votes to fetch per chamber and Congress"
         default: "60"
       leg_budget:
-        description: "Max API requests for sponsored/cosponsored bills (0 skips them)"
+        description: "Max API requests for sponsored/cosponsored bills (0 skips)"
         default: "150"
       title_budget:
         description: "Max API requests for bill and amendment titles"
         default: "400"
       summary_budget:
-        description: "Max API requests for CRS bill summaries (250 summaries per request)"
+        description: "Max API requests for CRS bill summaries (250 per request)"
         default: "80"
+      nom_budget:
+        description: "Max API requests for presidential nominations (250 per request)"
+        default: "60"
       hearing_budget:
-        description: "Max API requests for committee meetings and hearings (one per new or changed meeting)"
+        description: "Max API requests for committee meetings and hearings"
         default: "300"
+      committee_budget:
+        description: "Max API requests for committees and the bills referred to each"
+        default: "150"
+      billdetail_budget:
+        description: "Max API requests for bill actions and subjects (2+ per bill)"
+        default: "400"
+      billdetail_scope:
+        description: "Bill details: all = every collected bill (bills that moved first), moved = only bills with a vote, law or hearing"
+        default: "all"
+      billdetail_refresh_days:
+        description: "Re-read details of bills that moved after this many days"
+        default: "7"
       congresses:
         description: "Congresses to update, comma separated (blank = the current Congress, plus the previous one for 21 days after a new Congress begins)"
         default: ""
       force_refresh:
-        description: "Backfill: re-read sponsored/cosponsored bills for the Congresses listed above, even if they are finished (needs the list filled in)"
+        description: "Backfill: re-read sponsored/cosponsored bills for the Congresses listed above even if finished (needs the list filled in)"
         type: boolean
         default: false
+      max_minutes:
+        description: "Run limit in minutes. The run stops starting new requests 30 minutes before this and saves everything"
+        default: "290"
 
 permissions:
   contents: write
@@ -44,18 +65,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Fetch new votes, members and legislation
+      - name: Collect data
+        timeout-minutes: 295
         env:
           CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
           MAX_NEW: ${{ inputs.max_new || '60' }}
           LEG_BUDGET: ${{ inputs.leg_budget || '150' }}
           TITLE_BUDGET: ${{ inputs.title_budget || '400' }}
-          HEARING_BUDGET: ${{ inputs.hearing_budget || '300' }}
           SUMMARY_BUDGET: ${{ inputs.summary_budget || '80' }}
+          NOM_BUDGET: ${{ inputs.nom_budget || '60' }}
+          HEARING_BUDGET: ${{ inputs.hearing_budget || '300' }}
+          COMMITTEE_BUDGET: ${{ inputs.committee_budget || '150' }}
+          BILLDETAIL_BUDGET: ${{ inputs.billdetail_budget || '400' }}
+          TASKS: ${{ inputs.tasks || 'all' }}
+          BILLDETAIL_SCOPE: ${{ inputs.billdetail_scope || 'all' }}
+          BILLDETAIL_REFRESH_DAYS: ${{ inputs.billdetail_refresh_days || '7' }}
           FORCE_REFRESH: ${{ inputs.force_refresh && '1' || '' }}
           CONGRESSES: ${{ inputs.congresses }}
+          RUN_LIMIT_MIN: ${{ inputs.max_minutes || '290' }}
         run: python update_votes.py
       - name: Commit changes
+        if: always()
         run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
@@ -64,9 +94,7 @@ jobs:
             echo "No new data to commit."
             exit 0
           fi
-          git commit -m "Update vote data"
-          # The run can take a long time. If someone pushed to main in the meantime,
-          # put our data commit on top of their changes and try again.
+          git commit -m "Update votes"
           for attempt in 1 2 3 4 5; do
             git pull --rebase origin main && git push && exit 0
             echo "Push attempt $attempt failed; retrying in 10 seconds"
