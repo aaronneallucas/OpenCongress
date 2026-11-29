@@ -20,4 +20,4 @@ This project tracks all of the bills that are intended to rename something after
 
 This project is currently being built from scratch.
 
-Sources: [Full List of GOP Bills to Put Trump’s Name or Face on Things] (https://www.newsweek.com/full-list-gop-efforts-put-trumps-name-face-things-2105146) at _Newsweek_
+Sources: [Full List of GOP Bills to Put Trump’s Name or Face on Things](https://www.newsweek.com/full-list-gop-efforts-put-trumps-name-face-things-2105146) at _Newsweek_
