@@ -1232,13 +1232,25 @@ def update_committees(cgs, budget, refresh_days=5):
         if ok:
             save_json(os.path.join(OUT, "committees", "bills", code + ".json"), {"updated": today.isoformat(), "bills": per})
             done += 1
-    # per-Congress bill -> committees lookup for the bill pages, and counts for the committee list
+    rebuild_committee_lookup(cgs, lists)
+    note("Committees: %d committee(s) known, bill lists read for %d this run (%d requests)" % (len(allc), done, REQS - start))
+
+
+def rebuild_committee_lookup(cgs, lists=None):
+    """Per-Congress bill -> committees lookup for the bill pages, and the bill counts for the committee list."""
     for cg in cgs:
+        if lists is None or cg not in lists:
+            d0 = load_json(os.path.join(OUT, "committees", "%d.json" % cg), None)
+            cl = (d0 or {}).get("committees") or []
+        else:
+            cl = lists[cg]
         rows = {}
-        for c in lists.get(cg, []):
-            j = load_json(os.path.join(OUT, "committees", "bills", c["c"] + ".json"), None)
+        bdir = os.path.join(OUT, "committees", "bills")
+        codes = sorted(set([c["c"] for c in cl]) | set(fn[:-5] for fn in (os.listdir(bdir) if os.path.isdir(bdir) else []) if fn.endswith(".json")))
+        for code in codes:
+            j = load_json(os.path.join(bdir, code + ".json"), None)
             for key in ((j or {}).get("bills") or {}).get(str(cg), []):
-                rows.setdefault(key, []).append(c["c"])
+                rows.setdefault(key, []).append(code)
         if rows:
             save_chunked(os.path.join(OUT, "committees", str(cg)), rows)
     for cg in cgs:
@@ -1252,7 +1264,38 @@ def update_committees(cgs, budget, refresh_days=5):
                     counts[c["c"]] = len((j.get("bills") or {}).get(str(cg), []))
             d["counts"] = counts
             save_json(f, d)
-    note("Committees: %d committee(s) known, bill lists read for %d this run (%d requests)" % (len(allc), done, REQS - start))
+
+
+def merge_action_committees(cgs):
+    """The committee bill lists from the API are often incomplete. A bill's action history names the committees it was
+    referred to, so those are folded in: data/billdetail rows keep them under "c", and they are added to
+    data/committees/bills/{code}.json before the lookup files are rebuilt."""
+    today = datetime.date.today()
+    added = 0
+    for cg in cgs:
+        base = os.path.join(OUT, "billdetail", str(cg))
+        if not os.path.isdir(base):
+            continue
+        byc = {}
+        for fn in sorted(os.listdir(base)):
+            m = re.match(r"^([A-Z]+)-\d+\.json$", fn)
+            if not m:
+                continue
+            for n, d in load_json(os.path.join(base, fn), {}).items():
+                for code in d.get("c") or []:
+                    byc.setdefault(code, []).append(bill_key(m.group(1), n))
+        for code, keys in byc.items():
+            f = os.path.join(OUT, "committees", "bills", code + ".json")
+            j = load_json(f, None) or {"updated": "2000-01-01", "bills": {}}
+            have = set((j.get("bills") or {}).get(str(cg), []))
+            new = [k for k in keys if k not in have]
+            if new:
+                j.setdefault("bills", {})[str(cg)] = sorted(have | set(new))
+                save_json(f, j)
+                added += len(new)
+    if added:
+        rebuild_committee_lookup(cgs)
+    note("Committees: %d bill-to-committee link(s) added from bill action histories" % added)
 
 
 # ---------------------------------------------------------------- bill actions and subjects (bills that moved)
@@ -1308,6 +1351,8 @@ def update_bill_details(cgs, budget, refresh_days=7, scope="all", other_refresh_
             moved = p < 3
             if have is None:
                 todo.append((0 if moved else 2, "", key))
+            elif "c" not in have:
+                todo.append((1 if moved else 3, "", key))
             elif not (final_cg and str(have.get("f") or "") >= congress_end(cg).isoformat()):
                 fdate = str(have.get("f") or "")
                 try:
@@ -1334,7 +1379,7 @@ def update_bill_details(cgs, budget, refresh_days=7, scope="all", other_refresh_
                 log("  bill details failed for %s: %s" % (key, ex))
                 continue
             subs = sj.get("subjects") or {}
-            rows = []
+            rows, cmcodes = [], set()
             for x in acts:
                 rv = [{"ch": (r.get("chamber") or "").lower(), "d": r.get("date") or "", "roll": r.get("rollNumber"),
                        "s": r.get("sessionNumber")} for r in (x.get("recordedVotes") or [])]
@@ -1346,10 +1391,14 @@ def update_bill_details(cgs, budget, refresh_days=7, scope="all", other_refresh_
                     row["src"] = src[:30]
                 if rv:
                     row["v"] = rv
+                for cm in (x.get("committees") or []):
+                    if cm.get("systemCode"):
+                        cmcodes.add(cm["systemCode"].lower())
                 rows.append(row)
             rows.sort(key=lambda r: r["d"])
             chunk_of(ty, n)[n] = {"a": rows, "s": [s.get("name") for s in (subs.get("legislativeSubjects") or []) if s.get("name")],
-                                  "p": (subs.get("policyArea") or {}).get("name") or "", "f": today.isoformat()}
+                                  "p": (subs.get("policyArea") or {}).get("name") or "", "f": today.isoformat(),
+                                  "c": sorted(cmcodes)}
             done += 1
             if done % 25 == 0 or time_up():
                 for (t2, k2), rr in chunks.items():
@@ -1735,6 +1784,7 @@ def main():
     plan.append("Committee meetings and hearings (one request per new or changed meeting, up to %s requests)" % os.environ.get("HEARING_BUDGET", "300"))
     plan.append("Committees and the bills referred to each (up to %s requests)" % os.environ.get("COMMITTEE_BUDGET", "150"))
     plan.append("Bill actions, recorded votes and subjects (%s bills, up to %s requests)" % (os.environ.get("BILLDETAIL_SCOPE", "all"), os.environ.get("BILLDETAIL_BUDGET", "400")))
+    plan.append("Add committees named in bill action histories to the committee bill lists")
     plan.append("Member contact details and committee assignments from congress-legislators")
     plan.append("Save sponsored/cosponsored counts and the data status")
     STEP["of"] = len(plan)
@@ -1791,6 +1841,9 @@ def main():
     if on("billdetails"):
         update_bill_details(keep, int(os.environ.get("BILLDETAIL_BUDGET", "400")), int(os.environ.get("BILLDETAIL_REFRESH_DAYS", "7")),
                             os.environ.get("BILLDETAIL_SCOPE", "all").lower(), int(os.environ.get("BILLDETAIL_OTHER_REFRESH_DAYS", "30")))
+    if on("billdetails") or on("committees"):
+        step("Committees from bill action histories")
+        merge_action_committees(keep)
     step("Member contact details")
     if on("contacts"):
         update_contacts()
