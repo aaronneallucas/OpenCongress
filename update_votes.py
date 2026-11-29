@@ -73,6 +73,27 @@ SUMMARY = []
 LAW_RE = re.compile(r"Became (Public|Private) Law No: ?([0-9]+-[0-9]+)", re.I)
 
 
+RUN_LIMIT_MIN = float(os.environ.get("RUN_LIMIT_MIN", "300") or 300)
+STOP_MARGIN_MIN = float(os.environ.get("STOP_MARGIN_MIN", "30") or 30)
+TIME_UP = {"flag": False}
+
+
+def time_up():
+    """True once the run is within STOP_MARGIN_MIN minutes of RUN_LIMIT_MIN. GitHub stops a job at its time limit and
+    anything not yet saved is lost, so every loop checks this and wraps up (saving what it has) instead."""
+    if TIME_UP["flag"]:
+        return True
+    if time.time() - T0 >= (RUN_LIMIT_MIN - STOP_MARGIN_MIN) * 60:
+        TIME_UP["flag"] = True
+        print("!!!! %d minutes are left before the run limit: stopping new requests and saving what has been collected." % STOP_MARGIN_MIN, flush=True)
+    return TIME_UP["flag"]
+
+
+def spent(start, budget):
+    """True when this task has used its request budget or the run is out of time."""
+    return REQS - start >= budget or time_up()
+
+
 def log(*a):
     print(*a, flush=True)
 
@@ -370,7 +391,7 @@ def process_house(cg, max_new):
             roll = v.get("rollCallNumber")
             if roll is None or (ss, roll) in have:
                 continue
-            if added >= max_new:
+            if added >= max_new or time_up():
                 break
             log("Vote", ss, roll)
             detail, first = paged("/house-vote/%d/%d/%d/members" % (cg, ss, roll),
@@ -511,7 +532,7 @@ def process_senate(cg, max_new):
 
         misses = 0  # consecutive unavailable votes past the last known one
         for n in numbers():
-            if added >= max_new:
+            if added >= max_new or time_up():
                 break
             url = "%s/vote%d%d/vote_%d_%d_%05d.xml" % (SENATE_BASE, cg, ss, cg, ss, n)
             raw = fetch_bytes(url)
@@ -755,7 +776,7 @@ def update_legislation(dirmap, keep, budget, refresh_days, force=()):
     done = 0
     tot = {"sponsored": 0, "cosponsored": 0}
     for e in todo:
-        if REQS - start >= budget:
+        if spent(start, budget):
             log("  Legislation: request budget reached (%d); the remaining %d member(s) will be done on later runs." % (budget, len(todo) - done))
             break
         f = os.path.join(OUT, "legislation", e["id"] + ".json")
@@ -863,9 +884,9 @@ def update_summaries(cgs, budget):
         if through and (today - congress_end(cg)).days >= FINAL_DAYS and meta.get("final"):
             continue
         frm = through or datetime.date(1789 + 2 * (cg - 1), 1, 1).isoformat() + "T00:00:00Z"
-        to = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+        to = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         offset, got, chunks, last, finished = 0, 0, {}, through, False
-        while REQS - start_reqs < budget:
+        while not spent(start_reqs, budget):
             try:
                 j = get("/summaries/%d" % cg, fromDateTime=frm, toDateTime=to, sort="updateDate asc", offset=offset)
             except Exception as ex:
@@ -900,7 +921,7 @@ def update_summaries(cgs, budget):
             meta["final"] = bool(finished and (today - congress_end(cg)).days >= FINAL_DAYS)
             save_json(os.path.join(base, "meta.json"), meta)
         note("Summaries: Congress %d, %d summary(ies) saved%s" % (cg, got, "" if finished else " (more on the next run)"))
-        if REQS - start_reqs >= budget:
+        if spent(start_reqs, budget):
             log("  Summaries: request budget reached (%d); the rest will be read on later runs." % budget)
             break
 
@@ -1097,7 +1118,7 @@ def update_committees(cgs, budget, refresh_days=5):
             lists[cg] = old["committees"]
             continue
         got, offset = [], 0
-        while REQS - start < budget:
+        while not spent(start, budget):
             try:
                 j = get("/committee/%d" % cg, offset=offset)
             except Exception as ex:
@@ -1138,7 +1159,7 @@ def update_committees(cgs, budget, refresh_days=5):
     log("Committees: %d committee(s) known; %d need their bill lists read." % (len(allc), len(todo)))
     done = 0
     for _, _, code in todo:
-        if REQS - start >= budget:
+        if spent(start, budget):
             log("  Committees: request budget reached (%d); the remaining %d committee(s) will be done on later runs." % (budget, len(todo) - done))
             break
         c = allc[code]
@@ -1191,8 +1212,9 @@ def update_committees(cgs, budget, refresh_days=5):
 
 
 # ---------------------------------------------------------------- bill actions and subjects (bills that moved)
-def bill_targets(cg):
-    """Bills worth the extra requests: those with a roll call vote, those that became law, and those a hearing covered."""
+def bill_targets(cg, scope="all"):
+    """Bills to read details for. Priority 0-2 are the bills that moved (became law, had a roll call vote, were covered in
+    a hearing). With scope "all" every collected bill is included too, at priority 3."""
     pri = {}
     for ch in ("house", "senate"):
         for v in load_json(os.path.join(OUT, ch, str(cg), "index.json"), []):
@@ -1206,10 +1228,18 @@ def bill_targets(cg):
     for k in (load_json(os.path.join(OUT, "hearings", "%d-index.json" % cg), {}) or {}):
         if not k.startswith("PN"):
             pri.setdefault(k, 2)
+    if scope == "all":
+        base = os.path.join(OUT, "billlist", str(cg))
+        for fn in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+            if fn in ("meta.json", "recent.json", "intro.json") or not fn.endswith(".json"):
+                continue
+            for r in load_json(os.path.join(base, fn), []):
+                if isinstance(r, dict) and r.get("y") and r.get("n") is not None:
+                    pri.setdefault(bill_key(r["y"], r["n"]), 3)
     return pri
 
 
-def update_bill_details(cgs, budget, refresh_days=7):
+def update_bill_details(cgs, budget, refresh_days=7, scope="all", other_refresh_days=30):
     """data/billdetail/{cg}/{TYPE}-{k}.json: {number: {a: actions, s: legislative subjects, p: policy area, f: date read}}.
     Actions carry recordedVotes, which is how voice votes and roll calls are tied to a bill. Two or more requests per bill."""
     if budget <= 0:
@@ -1218,7 +1248,7 @@ def update_bill_details(cgs, budget, refresh_days=7):
     today = datetime.date.today()
     for cg in sorted(cgs, reverse=True):
         base = os.path.join(OUT, "billdetail", str(cg))
-        targets = bill_targets(cg)
+        targets = bill_targets(cg, scope)
         final_cg = (today - congress_end(cg)).days >= FINAL_DAYS
         chunks = {}
 
@@ -1231,20 +1261,24 @@ def update_bill_details(cgs, budget, refresh_days=7):
         for key, p in targets.items():
             ty, _, n = key.partition(" ")
             have = chunk_of(ty, n).get(n)
+            moved = p < 3
             if have is None:
-                todo.append((0, p, key))
-            elif not (final_cg and have.get("f", "") >= congress_end(cg).isoformat()):
+                todo.append((0 if moved else 2, "", key))
+            elif not (final_cg and str(have.get("f") or "") >= congress_end(cg).isoformat()):
+                fdate = str(have.get("f") or "")
                 try:
-                    age = (today - datetime.date.fromisoformat(have.get("f", "2000-01-01"))).days
+                    age = (today - datetime.date.fromisoformat(fdate)).days
                 except ValueError:
-                    age = 999
-                if age >= refresh_days:
-                    todo.append((1, p, key))
+                    age = 9999
+                if age >= (refresh_days if moved else other_refresh_days):
+                    # order: moved bills not read yet, moved bills due a refresh (oldest first), other bills not read,
+                    # other bills due a refresh (oldest first), so the whole set is eventually covered and kept current
+                    todo.append((1 if moved else 3, fdate, key))
         todo.sort(key=lambda t: (t[0], t[1], t[2]))
-        log("Bill details: Congress %d, %d bill(s) of interest; %d need actions and subjects." % (cg, len(targets), len(todo)))
+        log("Bill details: Congress %d, %d bill(s) in scope (%s); %d need actions and subjects (%d not read yet)." % (cg, len(targets), scope, len(todo), len([t for t in todo if t[0] in (0, 2)])))
         done = 0
         for _, _, key in todo:
-            if REQS - start >= budget:
+            if spent(start, budget):
                 break
             ty, _, n = key.partition(" ")
             tl = ty.lower()
@@ -1273,7 +1307,7 @@ def update_bill_details(cgs, budget, refresh_days=7):
             chunk_of(ty, n)[n] = {"a": rows, "s": [s.get("name") for s in (subs.get("legislativeSubjects") or []) if s.get("name")],
                                   "p": (subs.get("policyArea") or {}).get("name") or "", "f": today.isoformat()}
             done += 1
-            if done % 25 == 0:
+            if done % 25 == 0 or time_up():
                 for (t2, k2), rr in chunks.items():
                     save_json(os.path.join(base, "%s-%d.json" % (t2, k2)), rr)
         for (t2, k2), rr in chunks.items():
@@ -1292,7 +1326,7 @@ def update_bill_details(cgs, budget, refresh_days=7):
             save_json(os.path.join(OUT, "subjects", "%d.json" % cg), {"updated": today.isoformat(), "subjects": subj, "areas": area,
                                                                        "bills": sum(len(v) for v in chunks.values())})
         note("Bill details: Congress %d, actions and subjects read for %d bill(s) this run; %d still waiting" % (cg, done, len(todo) - done))
-        if REQS - start >= budget:
+        if spent(start, budget):
             log("  Bill details: request budget reached (%d); the rest will be read on later runs." % budget)
             break
 
@@ -1335,7 +1369,7 @@ def update_nominations(cgs, budget):
         if old.get("final"):
             continue
         rows, offset, finished, first = {}, 0, False, None
-        while REQS - start < budget:
+        while not spent(start, budget):
             try:
                 j = get("/nomination/%d" % cg, offset=offset)
             except Exception as ex:
@@ -1416,7 +1450,7 @@ def update_hearings(cgs, budget):
         for ch in ("house", "senate"):
             offset = 0
             while True:
-                if REQS - start >= budget:
+                if spent(start, budget):
                     complete = False
                     break
                 try:
@@ -1452,7 +1486,7 @@ def update_hearings(cgs, budget):
         done = 0
         probe = None
         for i in todo:
-            if REQS - start >= budget:
+            if spent(start, budget):
                 break
             ch, u = listed[i]
             try:
@@ -1486,7 +1520,7 @@ def update_hearings(cgs, budget):
         if probe is not None:
             save_json(os.path.join(OUT, "probe", "committee-meeting.json"), probe)
         note("Hearings: Congress %d, %d meeting(s) saved, %d read this run, %d still waiting" % (cg, len(meetings), done, pending))
-        if REQS - start >= budget:
+        if spent(start, budget):
             log("  Hearings: request budget reached (%d); the rest will be read on later runs." % budget)
             break
 
@@ -1609,7 +1643,7 @@ def update_laws(cgs, run_cgs=None):
 
 def write_status(cgs):
     save_json(os.path.join(OUT, "status.json"), {
-        "updated": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "congresses": cgs, "requests": REQS, "summary": SUMMARY})
 
 
@@ -1628,6 +1662,11 @@ def main():
     env = os.environ.get("CONGRESSES", "").strip()
     cur = current_congress()
     cgs = sorted(int(x) for x in env.split(",") if x.strip()) if env else default_congresses()
+    raw = (os.environ.get("TASKS", "") or "all").lower().replace(" ", "")
+    TASKS = set(raw.split(",")) if raw != "all" else None
+
+    def on(name):
+        return TASKS is None or name in TASKS
     max_new = int(os.environ.get("MAX_NEW", "400"))
     leg_budget = int(os.environ.get("LEG_BUDGET", "1200"))
     title_budget = int(os.environ.get("TITLE_BUDGET", "600"))
@@ -1649,16 +1688,21 @@ def main():
     plan.append("Presidential nominations (250 per request, up to %s requests)" % os.environ.get("NOM_BUDGET", "60"))
     plan.append("Committee meetings and hearings (one request per new or changed meeting, up to %s requests)" % os.environ.get("HEARING_BUDGET", "300"))
     plan.append("Committees and the bills referred to each (up to %s requests)" % os.environ.get("COMMITTEE_BUDGET", "150"))
-    plan.append("Bill actions, recorded votes and subjects for bills that moved (up to %s requests)" % os.environ.get("BILLDETAIL_BUDGET", "400"))
+    plan.append("Bill actions, recorded votes and subjects (%s bills, up to %s requests)" % (os.environ.get("BILLDETAIL_SCOPE", "all"), os.environ.get("BILLDETAIL_BUDGET", "400")))
     plan.append("Member contact details and committee assignments from congress-legislators")
     plan.append("Save sponsored/cosponsored counts and the data status")
     STEP["of"] = len(plan)
+    log("Time guard: new requests stop %d minutes before the %d-minute limit so progress is saved." % (STOP_MARGIN_MIN, RUN_LIMIT_MIN))
     log("Congresses to update: " + ", ".join(str(c) for c in cgs))
     log("Tasks this run:")
     for i, t in enumerate(plan, 1):
         log("  %d. %s" % (i, t))
 
+    if TASKS is not None:
+        log("Only these tasks run (TASKS=%s): %s" % (raw, ", ".join(sorted(TASKS))))
     for cg in cgs:
+        if not on("votes"):
+            break
         step("House %d votes" % cg)
         process_house(cg, max_new)
         step("Senate %d votes" % cg)
@@ -1674,26 +1718,37 @@ def main():
     log("Bill data is kept for Congress(es): %s (this run updates %s)." % (", ".join(map(str, keep)), ", ".join(map(str, cgs))))
     step("Sponsored and cosponsored bills")
     force = cgs if (os.environ.get("FORCE_REFRESH", "").lower() in ("1", "true", "yes") and env) else []
-    update_legislation(dirmap, keep, leg_budget, int(os.environ.get("LEG_REFRESH_DAYS", "5")), force)
+    if on("legislation"):
+        update_legislation(dirmap, keep, leg_budget, int(os.environ.get("LEG_REFRESH_DAYS", "5")), force)
     step("Bill summaries")
-    update_summaries(keep, int(os.environ.get("SUMMARY_BUDGET", "80")))
+    if on("summaries"):
+        update_summaries(keep, int(os.environ.get("SUMMARY_BUDGET", "80")))
     step("Bill lists")
-    build_bills(dirmap, keep)
+    if on("legislation") or on("summaries") or on("titles") or on("billdetails"):
+        build_bills(dirmap, keep)
     step("Bill and amendment titles")
-    update_titles(keep, title_budget)
+    if on("titles"):
+        update_titles(keep, title_budget)
     step("Bills signed into law")
-    update_laws(keep, cgs)
+    if on("laws"):
+        update_laws(keep, cgs)
     step("Nominations")
-    update_nominations(keep, int(os.environ.get("NOM_BUDGET", "60")))
+    if on("nominations"):
+        update_nominations(keep, int(os.environ.get("NOM_BUDGET", "60")))
     step("Hearings and committee meetings")
-    update_hearings(keep, int(os.environ.get("HEARING_BUDGET", "300")))
+    if on("hearings"):
+        update_hearings(keep, int(os.environ.get("HEARING_BUDGET", "300")))
     step("Committees")
-    update_committees(keep, int(os.environ.get("COMMITTEE_BUDGET", "150")))
+    if on("committees"):
+        update_committees(keep, int(os.environ.get("COMMITTEE_BUDGET", "150")))
     step("Bill actions and subjects")
-    update_bill_details(keep, int(os.environ.get("BILLDETAIL_BUDGET", "400")))
+    if on("billdetails"):
+        update_bill_details(keep, int(os.environ.get("BILLDETAIL_BUDGET", "400")), int(os.environ.get("BILLDETAIL_REFRESH_DAYS", "7")),
+                            os.environ.get("BILLDETAIL_SCOPE", "all").lower(), int(os.environ.get("BILLDETAIL_OTHER_REFRESH_DAYS", "30")))
     step("Member contact details")
-    update_contacts()
-    update_member_committees()
+    if on("contacts"):
+        update_contacts()
+        update_member_committees()
     step("Saving legislation counts and status")
     apply_counts(dirmap, keep)
     save_json(dpath, sorted(dirmap.values(), key=lambda e: ((e.get("last") or "").lower(), (e.get("first") or "").lower())))
