@@ -13,7 +13,7 @@
 <p id="title" style="font-size:17px;max-width:900px"></p>
 <div class="cards" id="cards"></div>
 <p class="small" id="links"></p>
-<div id="meta" class="small" style="display:none"></div>
+<div id="meta" class="panel" style="display:none"></div>
 <p class="small" id="dlrow"><b>Download this bill’s data:</b> <button type="button" id="dlc">Cosponsors (CSV)</button> <button type="button" id="dlj">Bill record (JSON)</button></p>
 <div class="panel" id="sump"><h2>Summary</h2><div class="sumtext" id="sum"></div><p class="small" id="sumn"></p></div>
 <div class="panel" id="tickp" style="display:none"><h2>Cosponsors by party</h2><div id="ticks" style="line-height:0"></div><p class="small" id="tickn"></p></div>
@@ -86,11 +86,16 @@ function card(k,v,d){return'<div class="card"><div class="k">'+esc(k)+'</div><di
   /* committees, subjects, actions (with recorded votes) and hearings */
   var det=await Site.chunkGet("data/billdetail/"+CG,ty,n),cm=await Site.chunkGet("data/committees/"+CG,ty,n),meta="";
   if(cm&&cm.length){var cn={};try{(await Site.json("data/committees/"+CG+".json")).committees.forEach(function(c){cn[c.c]=c})}catch(e){}
-    cm.sort(function(a,b){return(cn[a]&&cn[a].p?1:0)-(cn[b]&&cn[b].p?1:0)});
-    meta+="<p><b>Committees:</b> "+cm.map(function(c){return'<a class="pill g" style="text-decoration:none;font-size:12px;padding:2px 9px" href="'+Site.committeeHref(CG,c)+'">'+esc(cn[c]?cn[c].n:c)+"</a>"}).join(" ")+"</p>"}
+    var tops=cm.filter(function(c){return!(cn[c]&&cn[c].p)}),subs=cm.filter(function(c){return cn[c]&&cn[c].p});
+    tops.forEach(function(c){if(cn[c])return;cn[c]={n:c}});
+    var parents=tops.slice();subs.forEach(function(c){if(parents.indexOf(cn[c].p)<0)parents.push(cn[c].p)});
+    function nm(c){return esc(cn[c]?cn[c].n:c)}
+    meta+='<div class="bm"><h3>Committees</h3>'+parents.map(function(p){
+      var kids=subs.filter(function(c){return cn[c].p===p});
+      return'<div class="bmc"><a class="chip" href="'+Site.committeeHref(CG,p)+'">'+nm(p)+"</a>"+(kids.length?'<div class="bms">'+kids.map(function(c){return'<a href="'+Site.committeeHref(CG,c)+'">'+nm(c)+"</a>"}).join("")+"</div>":"")+"</div>"}).join("")+"</div>"}
   if(det&&(det.p||(det.s||[]).length)){
-    meta+="<p><b>Subjects:</b> "+(det.p?'<a class="pill y" style="text-decoration:none;font-size:12px;padding:2px 9px" href="bills.html?congress='+CG+"&view=subjects&area="+encodeURIComponent(det.p)+'">'+esc(det.p)+"</a> ":"")+
-      (det.s||[]).map(function(s){return'<a class="pill g" style="text-decoration:none;font-size:12px;padding:2px 9px" href="bills.html?congress='+CG+"&view=subjects&subject="+encodeURIComponent(s)+'">'+esc(s)+"</a>"}).join(" ")+"</p>"}
+    meta+='<div class="bm"><h3>Subjects</h3>'+(det.p?'<div class="bmr"><span class="bml">Policy area</span><a class="chip pa" href="bills.html?congress='+CG+"&view=subjects&area="+encodeURIComponent(det.p)+'">'+esc(det.p)+"</a></div>":"")+
+      ((det.s||[]).length?'<div class="bmr"><span class="bml">Legislative subjects</span><span class="chips" style="margin:0">'+(det.s||[]).map(function(s){return'<a class="chip" href="bills.html?congress='+CG+"&view=subjects&subject="+encodeURIComponent(s)+'">'+esc(s)+"</a>"}).join("")+"</span></div>":"")+"</div>"}
   if(meta){document.getElementById("meta").innerHTML=meta;document.getElementById("meta").style.display=""}
   DET=det||null;var acts=(det&&det.a)||[];
   document.querySelector('#btabs [data-t="act"]').textContent="Actions ("+acts.length+")";
