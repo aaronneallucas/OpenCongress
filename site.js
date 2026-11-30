@@ -56,7 +56,80 @@
   };
 
   /* Top navigation: Votes and Members tabs, each with a dropdown. */
+
+  /* ---- Live House vote strip: tally from the DomeWatch public data API (shown only while a vote is open) ---- */
+  Site.LIVE_URL = window.LIVE_URL || "https://data.domewatch.us/v1/floor";
+  Site.live = function () {
+    if (document.getElementById("livestrip")) return;
+    var nav = document.getElementById("nav");
+    if (!nav) return;
+    var box = document.createElement("div");
+    box.id = "livestrip"; box.className = "live"; box.style.display = "none";
+    nav.parentNode.insertBefore(box, nav.nextSibling);
+    var esc = Site.esc, last = null, tick = null, wait = 15000, fails = 0;
+    function party(c, label) {
+      c = c || {};
+      return "<span><b>" + label + "</b> " + (c.yeas || 0) + " yea · " + (c.nays || 0) + " nay" + (c.present ? " · " + c.present + " present" : "") + (c.not_voting ? " · " + c.not_voting + " not voting" : "") + "</span>";
+    }
+    function left(v) {
+      if (!v || !v.timer || v.timer.seconds_remaining == null) return "";
+      var t = new Date(v.timer.timestamp).getTime(), s = v.timer.seconds_remaining - (isNaN(t) ? 0 : Math.max(0, (Date.now() - t) / 1000));
+      s = Math.max(0, Math.round(s));
+      return " · " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2) + " left";
+    }
+    var TL = [["next_votes", "Next votes"], ["first_votes", "First votes"], ["last_votes", "Last votes"], ["first_last_votes", "First and last votes"],
+              ["morning_hour", "Morning hour"], ["legislative_business", "Legislative business"], ["last_votes_week", "Last votes of the week"]];
+    function plain(t) { return String(t || "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim().slice(0, 300); }
+    function clock(ts) { var d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString(undefined, {weekday: "short", hour: "numeric", minute: "2-digit"}); }
+    function floorPanel() {
+      var f = last;
+      if (!f) { box.style.display = "none"; return; }
+      var fl = f.flags || {}, now = f.now || {}, tl = f.timeline || {}, rows = "";
+      TL.forEach(function (p) { var x = tl[p[0]]; if (x && (x.text || x.timeStamp)) rows += "<div><b>" + p[1] + ":</b> " + esc(plain(x.text)) + (x.timeStamp ? ' <span class="small">(' + esc(clock(x.timeStamp)) + ")</span>" : "") + "</div>"; });
+      var status = plain(now.text), inSession = fl.floor_activity || fl.voting || fl.live_video;
+      if (!status && !rows && !inSession && !fl.voting_day) { box.className = "live calm"; box.innerHTML = '<div class="lh"><span class="dot off"></span><b>House floor</b> · No floor activity right now</div>' + attrib(); box.style.display = ""; return; }
+      box.className = "live calm";
+      box.innerHTML = '<div class="lh"><span class="dot' + (inSession ? " on" : " off") + '"></span><b>House floor</b> · ' + (inSession ? "In session" : "Not in session") + (fl.voting_day ? " · Voting day" : "") + "</div>" +
+        (status ? '<div class="lt">' + esc(status) + "</div>" : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
+        (fl.live_video && f.floor_video && /^https?:/.test(f.floor_video.url || "") ? '<div class="lp"><a href="' + esc(f.floor_video.url) + '" target="_blank" rel="noopener">Watch the House floor live</a></div>' : "") + attrib();
+      box.style.display = "";
+    }
+    function attrib() { return '<div class="lf">Floor information from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. Schedules are staff predictions and can change.</div>'; }
+    function draw() {
+      var f = last, v = f && f.votes;
+      if (!v || !v.counts) { floorPanel(); return; }
+      var open = v.status === "open" || (f.now && f.now.value === "voting");
+      var age = v.updatedAt ? (Date.now() - new Date(v.updatedAt).getTime()) / 60000 : 999;
+      if (!open && !(age < 20)) { floorPanel(); return; }
+      var rc = v.roll_call || {}, b = rc.bill || {}, t = v.counts.totals || {};
+      box.className = "live";
+      box.innerHTML = '<div class="lh"><span class="dot' + (open ? "" : " off") + '"></span><b>' + (open ? "House vote in progress" : "House vote just closed") + "</b>" +
+        (rc.number ? " · Roll call " + esc(rc.number) : "") + (open ? esc(left(v)) : "") + "</div>" +
+        '<div class="lt">' + esc([b.number, b.title].filter(Boolean).join(" — ") || rc.description || "") + (rc.description && b.number ? " · " + esc(rc.description) : "") + "</div>" +
+        '<div class="ln"><span class="big">' + (t.yeas || 0) + '</span> yea <span class="big">' + (t.nays || 0) + '</span> nay' +
+        (t.present ? " · " + t.present + " present" : "") + " · " + (t.not_voting || 0) + " not voting</div>" +
+        '<div class="lp">' + party(v.counts.blue, "Blue (Democratic)") + party(v.counts.red, "Red (Republican)") + (v.counts.white && (v.counts.white.yeas || v.counts.white.nays || v.counts.white.present || v.counts.white.not_voting) ? party(v.counts.white, "Other") : "") + "</div>" +
+        '<div class="lf">Preliminary live tally from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. The official roll call appears on this site after the next update.</div>';
+      box.style.display = "";
+    }
+    async function poll() {
+      try {
+        var r = await fetch(Site.LIVE_URL, {headers: {Accept: "application/json"}});
+        if (r.status === 429) { wait = Math.max(60000, (+r.headers.get("Retry-After") || 60) * 1000); return; }
+        if (!r.ok) throw new Error(r.status);
+        last = await r.json(); fails = 0;
+        var open = last.votes && (last.votes.status === "open" || (last.now && last.now.value === "voting"));
+        wait = open ? 12000 : 60000;   // the free anonymous limit is 6 vote-tally requests a minute per visitor
+        draw();
+      } catch (e) { fails++; wait = Math.min(300000, 30000 * fails); if (fails >= 3) { box.style.display = "none"; wait = 600000; } }
+    }
+    function loop() { if (document.hidden) { setTimeout(loop, 5000); return; } poll().then(function () { setTimeout(loop, wait); }); }
+    setInterval(function () { if (box.style.display !== "none") draw(); }, 1000);
+    loop();
+  };
+
   Site.nav = async function (active) {
+    if (active === "home" || active === "votes") setTimeout(Site.live, 0);
     var host = document.getElementById("nav");
     if (!host) return;
     var c = await Site.congresses();
