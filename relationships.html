@@ -18,6 +18,7 @@
 @media (max-width:640px){.pair{grid-template-columns:1fr}}
 .big{font-size:34px;font-weight:800;line-height:1.1}
 .res{margin:10px 0 0}
+.embed #nav,.embed h1,.embed .sub,.embed .sitefoot,.embed .foot,.embed .small.back,.embed .ctl,.embed .panel h2,.embed #mnote,.embed #eleg{display:none}.embed .panel{border:0;padding:0;margin:0}.embed body{padding-top:6px}
 </style>
 </head>
 <body>
@@ -31,7 +32,6 @@
   <h2>Voting map</h2>
   <div class="ctl"><input id="mq" type="search" placeholder="Find a member on the map" style="flex:1 1 260px;max-width:380px;width:auto"><span class="small" id="mn" style="margin:0"></span></div>
   <div class="ctl">
-    <label>Layout <select id="lay"><option value="network">Network (spread out)</option><option value="axes">Axes (two patterns)</option></select></label>
     <label><input type="checkbox" id="econ" checked style="width:auto"> Show connections</label>
     <label>Minimum agreement <input type="range" id="emin" min="0" max="100" step="1" value="0" style="width:160px;padding:0;vertical-align:middle"> <b id="eval">0%</b></label>
     <span class="small" id="ecount" style="margin:0"></span>
@@ -82,7 +82,7 @@ function pca(ids){
   return comps.map(function(v){return mulX(v)});
 }
 
-var W=900,H=520,PAD=30,MODE="network",MAPIDS=[],EDGES=[],AGM=null,IX={},HOVER=null,SEARCH=null,OFF=null,EKEY="";
+var W=900,H=520,PAD=30,MODE="axes",MAPIDS=[],EDGES=[],AGM=null,IX={},HOVER=null,SEARCH=null,OFF=null,EKEY="";
 var ECOL={Y:["#111","You to anyone"],DD:["#1f4e9c","Democrat to Democrat"],RR:["#b21f1f","Republican to Republican"],DR:["#8a8a8a","Democrat to Republican"],I:["#5b2a86","Independent to anyone"]};
 function eclass(a,b){var x=pcode(BYID[a].c[CG].party),y=pcode(BYID[b].c[CG].party);
   if(x==="Y"||y==="Y")return"Y";if(x==="I"||y==="I")return"I";if(x==="D"&&y==="D")return"DD";if(x==="R"&&y==="R")return"RR";return"DR"}
@@ -295,7 +295,6 @@ function comparePair(){
 document.getElementById("pa").oninput=comparePair;document.getElementById("pb").oninput=comparePair;
 document.getElementById("mq").oninput=highlight;
 document.getElementById("econ").onchange=drawEdges;
-document.getElementById("lay").onchange=function(){MODE=this.value;SEARCH=SEARCH;drawMap()};
 document.getElementById("emin").oninput=drawEdges;
 
 async function load(){
@@ -324,6 +323,10 @@ async function load(){
 function setUrl(){history.replaceState(null,"","?chamber="+CH+"&congress="+CG+(YOUMAP?"&you=1":""))}
 (async function(){
   var q=Site.qs(),info=await Site.congresses();
+  if(q.get("embed")==="1"){document.documentElement.classList.add("embed");
+    var mp=document.getElementById("map");
+    document.querySelectorAll(".panel").forEach(function(p){if(!p.contains(mp))p.style.display="none"});
+    document.getElementById("econ").checked=true}
   YOUMAP=q.get("you")==="1"&&Site.you.on();
   Site.nav(YOUMAP?"you":"relationships");
   if(YOUMAP){document.querySelector("h1").textContent="Rep. You: your voting map";

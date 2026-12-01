@@ -15,7 +15,7 @@
 <div class="chips" id="tabs"><button data-t="bills" class="on">Bills</button><button data-t="meet">Hearings and meetings</button><button data-t="mem">Members</button></div>
 <div class="panel" id="p-bills"><div id="pg1"></div><div id="bl"></div><div id="pg2"></div></div>
 <div class="panel" id="p-meet" style="display:none"><div id="ml"></div></div>
-<div class="panel" id="p-mem" style="display:none"><div id="mm"></div></div>
+<div class="panel" id="p-mem" style="display:none"><div class="panel" id="tickp" style="display:none;margin-bottom:12px"><h2>Members by party</h2><div id="ticks" style="line-height:0"></div><p class="small" id="tickn"></p></div><div id="mm"></div></div>
 <p class="foot" id="msg"></p>
 <script src="site.js"></script>
 <script>
@@ -55,12 +55,19 @@ async function drawBills(){
   document.querySelector('#tabs [data-t="meet"]').textContent="Hearings and meetings ("+meet.length+")";
   document.querySelector('#tabs [data-t="mem"]').textContent="Members ("+(CG===info.latest?mem.length:0)+")";
   document.getElementById("ml").innerHTML=meet.slice(0,300).map(function(m){return'<div class="row"><div class="t"><a href="'+Site.hearingHref(CG,m.id)+'"><b>'+esc(m.ti||"Meeting")+'</b></a></div><div class="m">'+esc(m.ty||"Meeting")+" · "+(m.dt?esc(Site.fmtDate(m.dt)):"date not listed")+(m.st&&m.st!=="Scheduled"?" · "+esc(m.st):"")+"</div></div>"}).join("")||'<p class="small">No meetings saved for this committee yet.</p>';
-  document.getElementById("mm").innerHTML=mem.length?'<div class="tblwrap"><table class="tbl"><thead><tr><th>Member</th><th>Party</th><th>State</th><th>Role</th></tr></thead><tbody>'+mem.map(function(x){var c=x.e.c[CG]||{};
-    return'<tr><td><a href="'+Site.memberHref(x.e.id,CG,c.chamber||"house")+'">'+esc(x.e.first+" "+x.e.last)+"</a></td><td>"+esc(c.party||"")+"</td><td>"+esc(c.state||"")+"</td><td>"+esc(x.title||(x.side==="minority"?"Minority":"Majority"))+"</td></tr>"}).join("")+"</tbody></table></div>"
+  function isRole(t){return/chair|ranking/i.test(t||"")}
+  var tD=0,tR=0,tO=0;mem.forEach(function(x){var p=(x.e.c[CG]||{}).party;if(p==="D")tD++;else if(p==="R")tR++;else tO++});
+  if(mem.length){document.getElementById("tickp").style.display="";var tk=function(c,k){var s="";for(var i=0;i<k;i++)s+='<span style="display:inline-block;width:3px;height:22px;margin:2px 1px;background:'+c+'"></span>';return s};
+    document.getElementById("ticks").innerHTML=tk(Site.HEX.dY,tD)+tk("#8a8a8a",tO)+tk(Site.HEX.rY,tR);
+    document.getElementById("tickn").textContent="Each tick is one member: "+tD+" Democratic (blue), "+tR+" Republican (red)"+(tO?", "+tO+" other (gray)":"")+"."}
+  document.getElementById("mm").innerHTML=mem.length?'<div class="tblwrap"><table class="tbl"><thead><tr><th>Member</th><th>Party</th><th>State</th><th>Role</th></tr></thead><tbody>'+mem.map(function(x){var c=x.e.c[CG]||{},p=c.party||"",role=isRole(x.title);
+    return'<tr'+(role?' class="rolerow"':"")+'><td><a href="'+Site.memberHref(x.e.id,CG,c.chamber||"house")+'">'+esc(x.e.first+" "+x.e.last)+"</a></td><td>"+(p?'<span class="badge '+(p==="D"||p==="R"?p:"I")+'">'+esc(p)+"</span>":"")+"</td><td>"+esc(c.state||"")+"</td><td>"+(role?'<span class="rolepill">'+esc(x.title)+"</span>":esc(x.title||(x.side==="minority"?"Minority":"Majority")))+"</td></tr>"}).join("")+"</tbody></table></div>"
     :'<p class="small">Member lists are available for the current Congress once committee assignments have been saved.</p>';
   document.querySelectorAll("#tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll("#tabs button").forEach(function(y){y.classList.toggle("on",y===b)});
     ["bills","meet","mem"].forEach(function(t){document.getElementById("p-"+t).style.display=b.dataset.t===t?"":"none"})}});
   drawBills();
+  var cnt={bills:KEYS.length,meet:meet.length,mem:mem.length},first=["bills","meet","mem"].filter(function(t){return cnt[t]>0})[0];
+  if(first&&first!=="bills")document.querySelector('#tabs [data-t="'+first+'"]').click();
 })();
 </script>
 </body>

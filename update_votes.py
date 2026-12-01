@@ -999,14 +999,14 @@ def apply_counts(dirmap, cgs):
 SUMCHUNK = 250
 
 
-def plain_text(html_text, limit=3000):
+def plain_text(html_text, limit=0):
     """CRS summaries come as HTML; keep paragraphs and list items as plain text lines."""
     t = re.sub(r"(?i)</(p|li|div|h\d)>|<br\s*/?>", "\n", html_text or "")
     t = re.sub(r"(?s)<[^>]+>", "", t)
     t = html.unescape(t)
     t = "\n".join(re.sub(r"[ \t ]+", " ", ln).strip() for ln in t.split("\n"))
     t = re.sub(r"\n{3,}", "\n\n", t).strip()
-    if len(t) > limit:
+    if limit and len(t) > limit:
         t = t[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
     return t
 
@@ -1636,7 +1636,8 @@ def meeting_row(eid, chamber, detail, listu):
            "w": [{"n": w.get("name"), "o": (w.get("organization") or "")[:80], "p": (w.get("position") or "")[:80]} for w in wit[:40]],
            "b": [{"t": b.get("type"), "n": b.get("number"), "c": b.get("congress")} for b in (ri.get("bills") or [])[:40]],
            "nm": [str(n.get("number")) + (("-" + str(n.get("partNumber"))) if n.get("partNumber") and str(n.get("partNumber")).strip("0 ") else "") for n in (ri.get("nominations") or [])[:40] if n.get("number") is not None],
-           "v": 1 if (m.get("videos") or []) else 0}
+           "v": 1 if (m.get("videos") or []) else 0,
+           "vd": [{"n": str(v.get("name") or v.get("title") or "")[:120], "u": v.get("url") or ""} for v in (m.get("videos") or []) if isinstance(v, dict) and (v.get("url"))][:5]}
     return row
 
 
@@ -1851,6 +1852,41 @@ def update_laws(cgs, run_cgs=None):
         note("Laws: Congress %d has %d public/private law(s) recorded" % (cg, len(laws)))
 
 
+def write_stats():
+    """Totals across every Congress saved on disk, for the Data page. Reads only local files (no API requests)."""
+    def lj(*p):
+        return load_json(os.path.join(OUT, *p), None)
+    cong = (lj("congresses.json") or {}).get("congresses") or []
+    per = []
+    tot = {"congresses": len(cong), "members": 0, "votes": 0, "actions": 0, "bills": 0, "laws": 0, "nominations": 0, "meetings": 0}
+    d = lj("members", "directory.json") or []
+    tot["members"] = len(d) if isinstance(d, list) else 0
+    for c in cong:
+        cg = c.get("congress")
+        row = {"congress": cg, "votes": 0, "actions": 0, "bills": 0, "laws": 0, "nominations": 0, "meetings": 0}
+        for ch in ("house", "senate"):
+            ix = lj(ch, str(cg), "index.json")
+            if isinstance(ix, list):
+                row["votes"] += len(ix)
+        meta = lj("billlist", str(cg), "meta.json") or {}
+        row["bills"] = int(meta.get("expected") or meta.get("total") or 0)
+        row["laws"] = len((lj("laws", "%s.json" % cg) or {}).get("laws") or [])
+        row["nominations"] = len((lj("nominations", "%s.json" % cg) or {}).get("items") or [])
+        row["meetings"] = len([m for m in ((lj("hearings", "%s.json" % cg) or {}).get("meetings") or []) if not m.get("x")])
+        bd = os.path.join(OUT, "billdetail", str(cg))
+        if os.path.isdir(bd):
+            for fn in os.listdir(bd):
+                if fn.endswith(".json"):
+                    ch_ = load_json(os.path.join(bd, fn), {})
+                    for v in (ch_ or {}).values():
+                        if isinstance(v, dict):
+                            row["actions"] += len(v.get("a") or [])
+        for k in ("votes", "actions", "bills", "laws", "nominations", "meetings"):
+            tot[k] += row[k]
+        per.append(row)
+    save_json(os.path.join(OUT, "stats.json"), {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "totals": tot, "congresses": per})
+
+
 def write_status(cgs):
     save_json(os.path.join(OUT, "status.json"), {
         "updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1968,6 +2004,10 @@ def main():
     apply_counts(dirmap, keep)
     save_json(dpath, sorted(dirmap.values(), key=lambda e: ((e.get("last") or "").lower(), (e.get("first") or "").lower())))
     write_status(cgs)
+    try:
+        write_stats()
+    except Exception as e:
+        log("Stats totals skipped: %s" % e)
     log("")
     log("===== Summary (elapsed %s, %d API requests) =====" % (elapsed(), REQS))
     for line in SUMMARY:

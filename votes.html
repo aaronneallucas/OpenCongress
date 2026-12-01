@@ -71,13 +71,14 @@ function draw() {
   var vis = f.slice((LO - 1) * SIZE, HI * SIZE);
   document.getElementById("list").innerHTML = vis.map(function (v) {
     var other = ("present" in v) ? "Present " + v.present + " · Not voting " + v.notVoting : "";
-    return '<a class="row" data-k="' + vk(v) + '" href="' + Site.voteHref(CH, CG, v.session, v.roll) + '">' +
-      '<div class="t">' + (v.bill ? "<b>" + esc(v.bill) + "</b> · " : "") + esc(v.question || "Roll call") + "</div>" +
+    return '<a class="row vr" data-k="' + vk(v) + '" href="' + Site.voteHref(CH, CG, v.session, v.roll) + '">' +
+      '<div class="vl"><div class="t">' + (v.bill ? "<b>" + esc(v.bill) + "</b> · " : "") + esc(v.question || "Roll call") + "</div>" +
       (Site.context(v, TB) ? '<div class="tt">' + esc(Site.clip(Site.context(v, TB), 150)) + "</div>" : "") +
       (v.title && v.title !== v.question ? '<div class="tt">' + esc(v.title) + "</div>" : "") +
       '<div class="m">Roll ' + v.roll + " · " + esc(Site.fmtDate(v.date)) + (v.result ? " · " + esc(v.result) : "") + "</div>" +
-      '<div class="bw"><span class="bs">' + bar(v) + '</span><div class="c"><span class="y">YES ' + v.yes + '</span><span class="n">NO ' + v.no + "</span></div></div>" +
-      '<div class="x">' + other + "</div></a>";
+      '<div class="c"><span class="y">YES ' + v.yes + '</span><span class="n">NO ' + v.no + "</span></div>" +
+      '<div class="x">' + other + "</div></div>" +
+      '<div class="vr-b"><span class="bs">' + bar(v) + "</span></div></a>";
   }).join("");
   Site.pager([document.getElementById("pg1"), document.getElementById("pg2")], {total: f.length, size: SIZE, lo: LO, hi: HI,
     onPage: function (n) { LO = HI = n; draw(); window.scrollTo(0, document.getElementById("pg1").getBoundingClientRect().top + window.pageYOffset - 70); },

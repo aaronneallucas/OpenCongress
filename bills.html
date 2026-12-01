@@ -10,6 +10,7 @@
 <div id="nav"></div>
 <h1>Bills</h1>
 <p class="sub" id="sub"></p>
+<div class="cards" id="bstats"></div>
 <div class="chips">
   <select id="cg"></select>
   <span id="views"></span>
@@ -145,6 +146,11 @@ async function load(){
   TB={};Object.keys(r[3].bills||{}).forEach(function(k){TB[k]=r[3].bills[k].t});
   VIDX=r[4].concat(r[5]);
   document.getElementById("cov").textContent=META?(META.total.toLocaleString()+" bills collected"+(META.expected?" of "+META.expected.toLocaleString()+" introduced so far this Congress":"")+". Last built "+Site.fmtDate(META.updated)+"."):"The bill list has not been built yet. It is created by the next update.";
+  (function(){var intro=META?(META.expected||META.total):null,law=LAWS.length;
+    var cd=function(k,v,d){return'<div class="card"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="d">'+d+"</div></div>"};
+    document.getElementById("bstats").innerHTML=cd("Bills introduced",intro!=null?intro.toLocaleString():"\u2014",META&&META.expected?"this Congress, per Congress.gov":"collected so far")+
+      cd("Passed into law",law.toLocaleString(),intro?(law/intro*100).toFixed(1)+"% of bills introduced":"Signed or became law")+
+      cd("Collected here",META?META.total.toLocaleString():"\u2014","bills with details on this site")})();
   draw();ensureAll();
 }
 (async function(){

@@ -12,6 +12,7 @@
 <h1 id="h">Hearing</h1>
 <p class="sub" id="sub"></p>
 <div class="cards" id="cards"></div>
+<div class="panel" id="vp" style="display:none"><h2>Video</h2><div id="vids"></div></div>
 <div class="panel" id="wp" style="display:none"><h2 id="wh">Witnesses</h2><ul class="wl" id="wl" style="font-size:15px;color:inherit"></ul></div>
 <div class="panel" id="bp" style="display:none"><h2>Related bills</h2><div id="bb"></div></div>
 <div class="panel" id="np" style="display:none"><h2>Related nominations</h2><div id="nb"></div></div>
@@ -39,6 +40,12 @@ function when(m){
   function cd(k,v,t){return'<div class="card"><div class="k">'+k+'</div><div class="v" style="font-size:17px">'+v+'</div><div class="d">'+(t||"")+"</div></div>"}
   var coms=(m.com||[]).map(function(c){return c.c?'<a href="'+Site.committeeHref(CG,c.c)+'">'+esc(c.n)+"</a>":esc(c.n)}).join("<br>");
   document.getElementById("cards").innerHTML=cd("When",when(m))+cd("Where",m.wh?esc(m.wh):"Not listed",Site.chamberName(m.ch))+cd("Committee",coms||"—")+cd("Witnesses",m.nw||0,m.v?"video available":"");
+  var vl=(m.vd||[]).slice();try{var HV=await Site.json("data/hearing-videos.json");(HV[CG+"-"+ID]||HV[ID]||[]).forEach(function(x){vl.push(typeof x==="string"?{n:"",u:x}:x)})}catch(e){}
+  if(vl.length){var seenv={};vl=vl.filter(function(x){if(!x.u||seenv[x.u])return false;seenv[x.u]=1;return true});
+    document.getElementById("vp").style.display="";
+    document.getElementById("vids").innerHTML=vl.map(function(x){var y=String(x.u).match(/(?:youtube\.com\/(?:watch\?v=|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
+      return(y?'<div style="position:relative;padding-top:56.25%;margin-bottom:10px"><iframe src="https://www.youtube-nocookie.com/embed/'+y[1]+'" title="'+esc(x.n||"Video")+'" style="position:absolute;inset:0;width:100%;height:100%;border:0" allowfullscreen loading="lazy"></iframe></div>':"")+
+        '<p class="small"><a href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(x.n||"Watch the recording")+"</a></p>"}).join("")}
   if((m.w||[]).length){document.getElementById("wl").innerHTML=m.w.map(function(w){return"<li><b>"+esc(w.n||"")+"</b>"+(w.p?", "+esc(w.p):"")+(w.o?" ("+esc(w.o)+")":"")+"</li>"}).join("")+(m.nw>m.w.length?"<li>and "+(m.nw-m.w.length)+" more</li>":"");document.getElementById("wp").style.display=""}
   if((m.b||[]).length){
     document.getElementById("bp").style.display="";

@@ -80,6 +80,13 @@ AZ:[5,1,9],NM:[5,2,3],KS:[5,3,4],AR:[5,4,4],TN:[5,5,9],NC:[5,6,14],SC:[5,7,7],
 OK:[6,2,5],LA:[6,3,6],MS:[6,4,4],AL:[6,5,7],GA:[6,6,14],
 HI:[7,0,2],TX:[7,2,38],FL:[7,7,28]};
 var SEN={};Object.keys(S).forEach(function(st){SEN[st]=[S[st][0],S[st][1],2]});
+/* House seats per state change with each census: 2000 census (108th-112th), 2010 census (113th-117th), 2020 census (118th on). */
+var A10={AL:7,AK:1,AZ:9,AR:4,CA:53,CO:7,CT:5,DE:1,FL:27,GA:14,HI:2,ID:2,IL:18,IN:9,IA:4,KS:4,KY:6,LA:6,ME:2,MD:8,MA:9,MI:14,MN:8,MS:4,MO:8,MT:1,NE:3,NV:4,NH:2,NJ:12,NM:3,NY:27,NC:13,ND:1,OH:16,OK:5,OR:5,PA:18,RI:2,SC:7,SD:1,TN:9,TX:36,UT:4,VT:1,VA:11,WA:10,WV:3,WI:8,WY:1};
+var A00={AL:7,AK:1,AZ:8,AR:4,CA:53,CO:7,CT:5,DE:1,FL:25,GA:13,HI:2,ID:2,IL:19,IN:9,IA:5,KS:4,KY:6,LA:7,ME:2,MD:8,MA:10,MI:15,MN:8,MS:4,MO:9,MT:1,NE:3,NV:3,NH:2,NJ:13,NM:3,NY:29,NC:13,ND:1,OH:18,OK:5,OR:5,PA:19,RI:2,SC:6,SD:1,TN:9,TX:32,UT:3,VT:1,VA:11,WA:9,WV:3,WI:8,WY:1};
+function houseMap(cg){
+  var A=cg>=113&&cg<=117?A10:cg>=108&&cg<=112?A00:null;
+  if(!A)return S;
+  var o={};Object.keys(S).forEach(function(st){o[st]=[S[st][0],S[st][1],A[st]||S[st][2]]});return o}
 var T=S,CH="house",CG=119,B=11,INDEX=[],KEY="";
 var PN={D:"Democratic",R:"Republican",I:"Independent"};
 var HEX=Site.HEX,esc=Site.esc,fmtDate=Site.fmtDate;
@@ -358,7 +365,7 @@ async function go(){
   var k=parseKey();
   if(!k.cg||!k.ss||!k.roll){stat("Vote not found. Use “All votes” to pick one.");return}
   if(k.ch!==CH||k.cg!==CG||!INDEX.length){
-    CH=k.ch;CG=k.cg;T=CH==="senate"?SEN:S;B=CH==="senate"?22:11;
+    CH=k.ch;CG=k.cg;T=CH==="senate"?SEN:houseMap(CG);B=CH==="senate"?22:11;
     document.getElementById("back").href="votes.html?chamber="+CH+"&congress="+CG;
     try{
       INDEX=await Site.json("data/"+CH+"/"+CG+"/index.json");

@@ -12,6 +12,8 @@
 <h1>Data</h1>
 <p class="sub">Everything on this site is built from the files below. Download them for your own use; they are refreshed by a scheduled update.</p>
 
+<div class="panel"><h2>Collected so far</h2><div class="cards" id="totals"><p class="small">Loading…</p></div><p class="small" id="totn"></p></div>
+
 <div class="panel"><h2>Update status</h2>
   <p id="status">Loading…</p>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Congress</th><th>Chamber</th><th class="num">Votes saved</th><th>Latest vote</th><th class="num">Members</th><th class="num">With bills collected</th></tr></thead><tbody id="cov"></tbody></table></div>
@@ -81,6 +83,12 @@ window.dlLaws=async function(cg){var j=await Site.json("data/laws/"+cg+".json");
   save("laws-"+cg+".csv",csv(["Law","Kind","Bill type","Bill number","Title","Date"],j.laws.map(function(l){return[l.law,l.kind,l.type,l.number,l.title,l.date]})))};
 (async function(){
   Site.nav("data");
+  (async function(){var el=document.getElementById("totals");
+    try{var S=await Site.json("data/stats.json"),t=S.totals;
+      var L=[["Congresses","congresses","saved"],["Members","members","in the directory"],["Roll call votes","votes","House and Senate"],["Bill actions","actions","with full action lists"],["Bills introduced","bills","across saved Congresses"],["Laws","laws","public and private"],["Nominations","nominations","collected"],["Meetings","meetings","hearings, markups, meetings"]];
+      el.innerHTML=L.map(function(x){return'<div class="card"><div class="k">'+x[0]+'</div><div class="v">'+(t[x[1]]||0).toLocaleString()+'</div><div class="d">'+x[2]+"</div></div>"}).join("");
+      document.getElementById("totn").textContent="Totals as of "+new Date(S.updated).toLocaleString()+"."}
+    catch(e){el.innerHTML='<p class="small">Totals appear after the next update.</p>'}})();
   var info=await Site.congresses();
   try{DIR=await Site.json("data/members/directory.json")}catch(e){DIR=[]}
   try{var st=await Site.json("data/status.json");

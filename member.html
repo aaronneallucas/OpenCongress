@@ -62,7 +62,7 @@ function cards(s){
     ["Missed votes",missed,pctText(missed,elig)+" of roll calls \u00b7 rank "+rk("missed")],
     ["Against own party",against,pv?pctText(against,pv)+" of "+pv+" votes with a party majority \u00b7 rank "+rk("against"):"No party majority to compare"],
     ["Maverick score",pv?mav.toLocaleString():"\u2014",pv?"Rank "+rk("maverick")+" among "+Site.chamberName(CH)+" members":"Not scored (no party majority)"],
-    ["Voted YES / NO",yes+" / "+no,present?present+" Present":"No Present votes"]
+    ["Bills introduced","\u2014","Sponsored this Congress (loading)"]
   ].map(function(c){return'<div class="card"><div class="k">'+c[0]+'</div><div class="v">'+c[1]+'</div><div class="d">'+c[2]+"</div></div>"}).join("");}
 
 function drawVotes(){
@@ -89,7 +89,7 @@ function drawVotes(){
 
 function drawBills(kind,listId,headId){
   var slot=(LEG&&LEG.congresses&&LEG.congresses[CG])||null;
-  var items=slot?slot[kind]:[],ul=document.getElementById(listId),h=document.getElementById(headId);
+  var items=slot?slot[kind].filter(function(b){return b&&b.type&&/^\d+$/.test(String(b.number))}):[],ul=document.getElementById(listId),h=document.getElementById(headId);
   if(!LEG){h.textContent="This member's bills have not been collected yet. They are added a few members at a time, so check back soon.";ul.innerHTML="";return}
   h.textContent=items.length+" "+kind+" bill"+(items.length===1?"":"s")+" in the "+Site.ordinal(CG)+" Congress (updated "+Site.fmtDate(LEG.updated)+").";
   ul.innerHTML=items.map(function(b){
@@ -149,8 +149,10 @@ async function drawComms(){
   var cur=(await Site.congresses());if(cur&&cur.latest!==CG)return;
   var l=(COMM.members||{})[ME.id];if(!l||!l.length)return;
   var cm=COMM.committees||{};
+  var isR=function(t){return/chair|ranking/i.test(t||"")};
+  l=l.slice().sort(function(a,b){return(isR(b[2])?1:0)-(isR(a[2])?1:0)||((a[1]||99)-(b[1]||99))});
   document.getElementById("cmlist").innerHTML=l.map(function(a){var n=(cm[a[0]]||{}).n||a[0];
-    return'<a class="chip" href="'+Site.committeeHref(CG,a[0])+'">'+esc(n)+(a[2]?" · "+esc(a[2]):"")+"</a>"}).join("");
+    return'<a class="chip'+(isR(a[2])?" role":"")+'" href="'+Site.committeeHref(CG,a[0])+'">'+esc(n)+(a[2]?" · "+esc(a[2]):"")+"</a>"}).join("");
   box.style.display="";
 }
 var CONTACT=null;
@@ -197,8 +199,11 @@ async function loadCongress(){
   shown=100;drawVotes();wireDownloads();
   try{LEG=await Site.json("data/legislation/"+encodeURIComponent(ME.id)+".json")}catch(e){LEG=null}
   drawBills("sponsored","sl","sh");drawBills("cosponsored","cl","ch");
-  document.getElementById("ptabs").children[1].textContent="Sponsored"+(LEG&&LEG.congresses&&LEG.congresses[CG]?" ("+LEG.congresses[CG].sponsored.length+")":"");
-  document.getElementById("ptabs").children[2].textContent="Cosponsored"+(LEG&&LEG.congresses&&LEG.congresses[CG]?" ("+LEG.congresses[CG].cosponsored.length+")":"");
+  (function(){var cs=LEG&&LEG.congresses&&LEG.congresses[CG],k=document.querySelector("#cards .card:last-child");if(!k)return;
+    var n=cs?cs.sponsored.filter(function(b){return b&&b.type&&/^\d+$/.test(String(b.number))}).length:null;
+    k.querySelector(".v").textContent=n==null?"\u2014":n.toLocaleString();k.querySelector(".d").textContent=n==null?"Not collected yet":"Sponsored this Congress \u00b7 "+(cs.cosponsored||[]).filter(function(b){return b&&b.type&&/^\d+$/.test(String(b.number))}).length.toLocaleString()+" cosponsored"})();
+  document.getElementById("ptabs").children[1].textContent="Sponsored"+(LEG&&LEG.congresses&&LEG.congresses[CG]?" ("+LEG.congresses[CG].sponsored.filter(function(b){return b&&b.type&&/^\d+$/.test(String(b.number))}).length+")":"");
+  document.getElementById("ptabs").children[2].textContent="Cosponsored"+(LEG&&LEG.congresses&&LEG.congresses[CG]?" ("+LEG.congresses[CG].cosponsored.filter(function(b){return b&&b.type&&/^\d+$/.test(String(b.number))}).length+")":"");
 }
 
 (async function(){
