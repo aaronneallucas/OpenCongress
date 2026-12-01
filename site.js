@@ -58,11 +58,17 @@
   /* Top navigation: Votes and Members tabs, each with a dropdown. */
 
   /* ---- Live House vote strip: tally from the DomeWatch public data API (shown only while a vote is open) ---- */
-  Site.LIVE_URL = window.LIVE_URL || "https://data.domewatch.us/v1/floor";
-  Site.live = function () {
+  Site.live = async function () {
     if (document.getElementById("livestrip")) return;
     var nav = document.getElementById("nav");
     if (!nav) return;
+    // data/live.json holds {"url": "https://your-worker.workers.dev"}. DomeWatch does not allow browsers to call it
+    // directly (CORS), so the live box needs that small proxy; without it nothing is shown.
+    var cfg = null;
+    try { cfg = await Site.json("data/live.json"); } catch (e) {}
+    var LIVE_URL = window.LIVE_URL || (cfg && cfg.url ? String(cfg.url).replace(/\/+$/, "") + "/floor" : "");
+    if (!LIVE_URL) return;
+    var fast = !window.LIVE_URL && cfg && cfg.url;
     var box = document.createElement("div");
     box.id = "livestrip"; box.className = "live"; box.style.display = "none";
     nav.parentNode.insertBefore(box, nav.nextSibling);
@@ -114,12 +120,12 @@
     }
     async function poll() {
       try {
-        var r = await fetch(Site.LIVE_URL, {headers: {Accept: "application/json"}});
+        var r = await fetch(LIVE_URL, {headers: {Accept: "application/json"}});
         if (r.status === 429) { wait = Math.max(60000, (+r.headers.get("Retry-After") || 60) * 1000); return; }
         if (!r.ok) throw new Error(r.status);
         last = await r.json(); fails = 0;
         var open = last.votes && (last.votes.status === "open" || (last.now && last.now.value === "voting"));
-        wait = open ? 12000 : 60000;   // the free anonymous limit is 6 vote-tally requests a minute per visitor
+        wait = open ? (fast ? 4000 : 12000) : 60000;   // through the proxy visitors can poll every 4 seconds
         draw();
       } catch (e) { fails++; wait = Math.min(300000, 30000 * fails); if (fails >= 3) { box.style.display = "none"; wait = 600000; } }
     }
