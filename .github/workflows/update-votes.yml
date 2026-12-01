@@ -13,7 +13,7 @@ on:
         default: "60"
       leg_budget:
         description: "Max API requests for sponsored/cosponsored bills (0 skips)"
-        default: "150"
+        default: "400"
       title_budget:
         description: "Max API requests for bill and amendment titles"
         default: "400"
@@ -31,7 +31,7 @@ on:
         default: "150"
       billdetail_budget:
         description: "Max API requests for bill actions and subjects (2+ per bill)"
-        default: "400"
+        default: "1000"
       billdetail_scope:
         description: "Bill details: all = every collected bill (bills that moved first), moved = only bills with a vote, law or hearing"
         default: "all"
@@ -70,13 +70,13 @@ jobs:
         env:
           CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
           MAX_NEW: ${{ inputs.max_new || '60' }}
-          LEG_BUDGET: ${{ inputs.leg_budget || '150' }}
+          LEG_BUDGET: ${{ inputs.leg_budget || '400' }}
           TITLE_BUDGET: ${{ inputs.title_budget || '400' }}
           SUMMARY_BUDGET: ${{ inputs.summary_budget || '80' }}
           NOM_BUDGET: ${{ inputs.nom_budget || '60' }}
           HEARING_BUDGET: ${{ inputs.hearing_budget || '300' }}
           COMMITTEE_BUDGET: ${{ inputs.committee_budget || '150' }}
-          BILLDETAIL_BUDGET: ${{ inputs.billdetail_budget || '400' }}
+          BILLDETAIL_BUDGET: ${{ inputs.billdetail_budget || '1000' }}
           TASKS: ${{ inputs.tasks || 'all' }}
           BILLDETAIL_SCOPE: ${{ inputs.billdetail_scope || 'all' }}
           BILLDETAIL_REFRESH_DAYS: ${{ inputs.billdetail_refresh_days || '7' }}
