@@ -100,7 +100,7 @@
         (fl.live_video && f.floor_video && /^https?:/.test(f.floor_video.url || "") ? '<div class="lp"><a href="' + esc(f.floor_video.url) + '" target="_blank" rel="noopener">Watch the House floor live</a></div>' : "") + attrib();
       box.style.display = "";
     }
-    function attrib() { return '<div class="lf">Floor information from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. Schedules are staff predictions and can change.</div>'; }
+    function attrib() { return '<div class="lf">Floor information from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office.</div>'; }
     function draw() {
       var f = last, v = f && f.votes;
       if (!v || !v.counts) { floorPanel(); return; }
@@ -114,7 +114,7 @@
         '<div class="lt">' + esc([b.number, b.title].filter(Boolean).join(" — ") || rc.description || "") + (rc.description && b.number ? " · " + esc(rc.description) : "") + "</div>" +
         '<div class="ln"><span class="big">' + (t.yeas || 0) + '</span> yea <span class="big">' + (t.nays || 0) + '</span> nay' +
         (t.present ? " · " + t.present + " present" : "") + " · " + (t.not_voting || 0) + " not voting</div>" +
-        '<div class="lp">' + party(v.counts.blue, "Blue (Democratic)") + party(v.counts.red, "Red (Republican)") + (v.counts.white && (v.counts.white.yeas || v.counts.white.nays || v.counts.white.present || v.counts.white.not_voting) ? party(v.counts.white, "Other") : "") + "</div>" +
+        '<div class="lp">' + party(v.counts.blue, "Democratic") + party(v.counts.red, "Republican") + (v.counts.white && (v.counts.white.yeas || v.counts.white.nays || v.counts.white.present || v.counts.white.not_voting) ? party(v.counts.white, "Independent") : "") + "</div>" +
         '<div class="lf">Preliminary live tally from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. The official roll call appears on this site after the next update.</div>';
       box.style.display = "";
     }
