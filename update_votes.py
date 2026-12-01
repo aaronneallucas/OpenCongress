@@ -376,6 +376,45 @@ def migrate_legacy():
 
 
 # ---------------------------------------------------------------- House
+def refresh_house_bills(cg, index, budget=40):
+    """Congress.gov often publishes a House vote before it has filled in which bill it was on. Re-read recent votes that
+    still have no bill (a few times each, for up to three weeks) and fill in the bill and amendment when they appear."""
+    today = datetime.date.today()
+    start, fixed = REQS, 0
+    for e in sorted(index, key=lambda x: x.get("date") or "", reverse=True):
+        if spent(start, budget):
+            break
+        if e.get("bill") or e.get("amendment") or (e.get("bc") or 0) >= 8:
+            continue
+        try:
+            age = (today - datetime.date.fromisoformat((e.get("date") or "")[:10])).days
+        except ValueError:
+            continue
+        if age > 21:
+            continue
+        e["bc"] = (e.get("bc") or 0) + 1
+        j = get("/house-vote/%d/%d/%d" % (cg, e["session"], e["roll"]))
+        R = (j or {}).get("houseRollCallVote") or {}
+        bill = ((R.get("legislationType") or "") + " " + str(R.get("legislationNumber") or "")).strip()
+        amend = ((R.get("amendmentType") or "") + " " + str(R.get("amendmentNumber") or "")).strip()
+        if not (bill or amend):
+            continue
+        upd = {"bill": bill, "billUrl": R.get("legislationUrl"), "amendment": amend, "amendmentAuthor": R.get("amendmentAuthor")}
+        if R.get("voteQuestion"):
+            upd["question"] = R["voteQuestion"]
+        if R.get("result"):
+            upd["result"] = R["result"]
+        d = load_json(e.get("file", ""), None)
+        if d:
+            d.update(upd)
+            save_json(e["file"], d)
+        e.update(upd)
+        fixed += 1
+    if fixed:
+        note("House %d: filled in the bill for %d recent vote(s) that had none" % (cg, fixed))
+    return fixed
+
+
 def process_house(cg, max_new):
     members = get_members(cg)
     index = load_index("house", cg)
@@ -432,6 +471,7 @@ def process_house(cg, max_new):
             if d:
                 e.update(tally(d["members"]))
     if index:
+        refresh_house_bills(cg, index)
         save_index("house", cg, index)
     note("House %d: added %d new vote(s); %d total" % (cg, added, len(index)))
 
@@ -801,9 +841,10 @@ def update_legislation(dirmap, keep, budget, refresh_days, force=()):
         for cg in mine:
             old_slot = (prev.get("congresses") or {}).get(str(cg)) or {}
             if full or not old_slot:
-                data["congresses"][str(cg)] = {"sponsored": [], "cosponsored": [], "asof": today.isoformat(), "full": today.isoformat()}
+                data["congresses"][str(cg)] = {"sponsored": [], "cosponsored": [], "sponsored_amdt": [], "cosponsored_amdt": [], "asof": today.isoformat(), "full": today.isoformat()}
             else:
-                data["congresses"][str(cg)] = {"sponsored": list(old_slot.get("sponsored") or []), "cosponsored": list(old_slot.get("cosponsored") or []),
+                data["congresses"][str(cg)] = {"sponsored": [x for x in old_slot.get("sponsored") or [] if good_bill(x)], "cosponsored": [x for x in old_slot.get("cosponsored") or [] if good_bill(x)],
+                                               "sponsored_amdt": list(old_slot.get("sponsored_amdt") or []), "cosponsored_amdt": list(old_slot.get("cosponsored_amdt") or []),
                                                "asof": today.isoformat(), "full": old_slot.get("full")}
         try:
             for kind, k in (("sponsored", "sponsoredLegislation"), ("cosponsored", "cosponsoredLegislation")):
@@ -816,13 +857,26 @@ def update_legislation(dirmap, keep, budget, refresh_days, force=()):
                     j = get("/member/%s/%s-legislation" % (e["id"], kind), offset=offset)
                     page = find_list(j, k) if j else []
                     pages += 1
-                    fresh = [x for x in page if (x.get("congress"), x.get("type"), str(x.get("number"))) not in seen]
-                    seen.update((x.get("congress"), x.get("type"), str(x.get("number"))) for x in fresh)
+                    def ident(x):
+                        if good_bill(x):
+                            return (x.get("congress"), x.get("type"), str(x.get("number")))
+                        return (x.get("congress"), x.get("url") or "", x.get("title") or "", x.get("introducedDate") or "")
+                    fresh = [x for x in page if ident(x) not in seen]
+                    seen.update(ident(x) for x in fresh)
                     tot[kind] += len(fresh)
                     unknown, hit = 0, False
                     for x in fresh:
                         cg = x.get("congress")
                         if cg not in mine:
+                            continue
+                        if not good_bill(x):
+                            am = amend_item(x)
+                            lst = data["congresses"][str(cg)].setdefault(kind + "_amdt", [])
+                            if am not in lst:
+                                lst.append(am)
+                            if not PROBED["amdt"]:
+                                PROBED["amdt"] = True
+                                save_json(os.path.join(OUT, "probe", "legislation-amendment.json"), {"kind": kind, "member": e["id"], "raw": x, "saved_as": am})
                             continue
                         item = {"type": x.get("type"), "number": str(x.get("number")),
                                 "title": (x.get("title") or "")[:300],
@@ -864,6 +918,65 @@ def update_legislation(dirmap, keep, budget, refresh_days, force=()):
                 % (done, len(todo), tot["sponsored"], tot["cosponsored"], REQS - start, budget, elapsed()))
     note("Legislation: read sponsored and cosponsored bills for %d member(s) using %d requests (%d sponsored and %d cosponsored bills read); %d still waiting"
          % (done, REQS - start, tot["sponsored"], tot["cosponsored"], len(todo) - done))
+
+
+PROBED = {"amdt": False}
+
+
+def good_bill(x):
+    """A real bill reference has a bill type and a numeric number. The API sometimes returns entries without them."""
+    return bool(isinstance(x, dict) and x.get("type") and str(x.get("number") or "").isdigit())
+
+
+def amend_item(x):
+    """Entries in a member's sponsored/cosponsored list that are not bills (amendments carry no bill type or number).
+    Keep whatever identifies them so an amendments tab can be built later."""
+    url = x.get("url") or ""
+    m = re.search(r"/amendment/\d+/([A-Za-z]+)/(\d+)", url)
+    t = (m.group(1).upper() if m else str(x.get("type") or "")).replace("NONE", "")
+    n = m.group(2) if m else (str(x.get("number") or x.get("amendmentNumber") or "") if str(x.get("number") or "").isdigit() or x.get("amendmentNumber") else "")
+    it = {"type": t, "number": n, "title": (x.get("title") or x.get("description") or x.get("purpose") or "")[:300],
+          "date": x.get("introducedDate") or x.get("dateSubmitted") or x.get("submittedDate") or ""}
+    la = x.get("latestAction") or {}
+    if la.get("text"):
+        it["action"] = (la.get("text") or "")[:200]
+        it["actionDate"] = la.get("actionDate")
+    if url:
+        it["url"] = url.split("?")[0]
+    return it
+
+
+def migrate_amendments():
+    """Earlier runs saved these non-bill entries in the bill lists as "None" bills. Move them into separate amendment
+    lists (nothing is deleted) so they stop counting as bills."""
+    base = os.path.join(OUT, "legislation")
+    moved = 0
+    for fn in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        if not fn.endswith(".json"):
+            continue
+        f = os.path.join(base, fn)
+        d = load_json(f, None)
+        if not d:
+            continue
+        changed = False
+        for slot in (d.get("congresses") or {}).values():
+            for kind in ("sponsored", "cosponsored"):
+                items = slot.get(kind) or []
+                bad = [x for x in items if not good_bill(x)]
+                if not bad:
+                    continue
+                am = slot.setdefault(kind + "_amdt", [])
+                for x in bad:
+                    it = {"type": "", "number": "", "title": (x.get("title") or "")[:300], "date": x.get("date") or ""}
+                    if it not in am:
+                        am.append(it)
+                slot[kind] = [x for x in items if good_bill(x)]
+                moved += len(bad)
+                changed = True
+        if changed:
+            save_json(f, d)
+    if moved:
+        note("Legislation: moved %d amendment entr%s out of the bill lists" % (moved, "y" if moved == 1 else "ies"))
 
 
 def apply_counts(dirmap, cgs):
@@ -1016,6 +1129,8 @@ def build_bills(dirmap, cgs):
                     r["ld"] = x.get("lawDate") or ""
                 bills[key] = r
             for x in slot.get("cosponsored", []):
+                if not good_bill(x):
+                    continue
                 key = (x.get("type") or "") + " " + str(x.get("number"))
                 cc = cos.setdefault(key, [0, 0, 0])
                 cc[{"D": 0, "R": 1}.get(p, 2)] += 1
@@ -1814,6 +1929,7 @@ def main():
     log("Bill data is kept for Congress(es): %s (this run updates %s)." % (", ".join(map(str, keep)), ", ".join(map(str, cgs))))
     step("Sponsored and cosponsored bills")
     force = cgs if (os.environ.get("FORCE_REFRESH", "").lower() in ("1", "true", "yes") and env) else []
+    migrate_amendments()
     if on("legislation"):
         update_legislation(dirmap, keep, leg_budget, int(os.environ.get("LEG_REFRESH_DAYS", "5")), force)
     step("Bill summaries")
