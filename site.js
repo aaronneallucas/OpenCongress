@@ -78,10 +78,12 @@
     var esc = Site.esc, last = null, fetchedAt = 0, nextAt = 0, fails = 0, timer = null;
     var INTERVAL = {vote: 5000, active: 20000, quiet: 600000};   // vote in progress / floor active / nothing happening
     function left(v) {
-      if (!v || !v.timer || v.timer.seconds_remaining == null) return "";
-      var s = Math.max(0, Math.round(v.timer.seconds_remaining - (Date.now() - fetchedAt) / 1000));
-      return " · " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2) + " left";
+      var tm = v && v.timer, sr = tm ? Number(tm.seconds_remaining) : NaN;
+      if (!isFinite(sr) || sr <= 0) return "";
+      var s = Math.max(0, Math.round(sr - (Date.now() - fetchedAt) / 1000));
+      return s > 0 ? " \u00b7 " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2) + " left" : "";
     }
+    var DEBUG = /[?&]live_debug=1/.test(location.search);
     var TL = [["next_votes", "Next votes"], ["first_votes", "First votes"], ["last_votes", "Last votes"], ["first_last_votes", "First and last votes"],
               ["morning_hour", "Morning hour"], ["legislative_business", "Legislative business"], ["last_votes_week", "Last votes of the week"]];
     function plain(t) { return String(t || "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim().slice(0, 300); }
@@ -115,7 +117,8 @@
       box.style.display = "";
     }
     function attrib() { return '<div class="lf">Floor information from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. Schedules can change.</div>'; }
-    function pc(c) { c = c || {}; return {y: c.yeas || 0, n: c.nays || 0, p: c.present || 0, nv: c.not_voting || 0}; }
+    function num(x) { x = Number(x); return isFinite(x) ? x : 0; }
+    function pc(c) { c = c || {}; return {y: num(c.yeas), n: num(c.nays), p: num(c.present), nv: num(c.not_voting)}; }
     function partyRow(label, c, color) {
       var tot = c.y + c.n + c.p + c.nv || 1;
       return '<div class="lpr"><span class="lpn">' + label + '</span><div class="lpb">' +
@@ -130,16 +133,17 @@
       var open = v.status === "open" || (f.now && f.now.value === "voting");
       var age = v.updatedAt ? (Date.now() - new Date(v.updatedAt).getTime()) / 60000 : 999;
       if (!open && !(age < 20)) { floorPanel(); return; }
-      var rc = v.roll_call || {}, b = rc.bill || {}, t = v.counts.totals || {};
+      var rc = v.roll_call || {}, b = rc.bill || {}, t = pc(v.counts.totals);
       var D = pc(v.counts.blue), R = pc(v.counts.red), O = pc(v.counts.white);
-      var c = {yes: t.yeas || 0, no: t.nays || 0, dY: D.y, dN: D.n, rY: R.y, rN: R.n, iY: O.y, iN: O.n};
+      var c = {yes: t.y, no: t.n, dY: D.y, dN: D.n, rY: R.y, rN: R.n, iY: O.y, iN: O.n};
       box.className = "live";
       box.innerHTML = head(open ? "House vote in progress" : "House vote just closed", (rc.number ? " · Roll call " + esc(rc.number) : "") + (open ? esc(left(v)) : ""), open ? true : false) +
         '<div class="lt">' + esc([b.number, b.title].filter(Boolean).join(" — ") || rc.description || "") + (rc.description && b.number ? " · " + esc(rc.description) : "") + "</div>" +
         '<div class="lchart">' + Site.tallyHTML(c) + "</div>" +
-        '<div class="ln small">' + (t.present ? t.present + " present · " : "") + (t.not_voting || 0) + " not voting</div>" +
+        '<div class="ln small">' + (t.p ? t.p + " present \u00b7 " : "") + t.nv + " not voting</div>" +
         '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY) + partyRow("Republican", R, Site.HEX.rY) +
         (O.y + O.n + O.p ? partyRow("Other", O, Site.HEX.iY) : "") + "</div>" +
+        (DEBUG ? '<pre class="small" style="white-space:pre-wrap">' + esc(JSON.stringify({timer: v.timer, status: v.status, updatedAt: v.updatedAt, totals: v.counts.totals}, null, 1)) + "</pre>" : "") +
         '<div class="lf">Preliminary live tally from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. The official roll call is posted by the Clerk and appears in the list below after the next update.</div>';
       box.style.display = "";
     }
@@ -370,10 +374,11 @@
     return "Roll Call " + j.roll + (j.bill ? " \u2014 " + Site.billLabel(j.bill) : (j.question ? " \u2014 " + j.question : ""));
   };
   Site.tallyHTML = function (c, noPills) {
-    var yes = c.yes != null ? c.yes : (c.dY || 0) + (c.rY || 0) + (c.iY || 0);
-    var no = c.no != null ? c.no : (c.dN || 0) + (c.rN || 0) + (c.iN || 0);
+    var N = function (x) { x = Number(x); return isFinite(x) ? x : 0; };
+    var yes = c.yes != null ? N(c.yes) : N(c.dY) + N(c.rY) + N(c.iY);
+    var no = c.no != null ? N(c.no) : N(c.dN) + N(c.rN) + N(c.iN);
     var tot = yes + no, segs;
-    if ("dY" in c) segs = ["dY", "rY", "iY", "dN", "rN", "iN"].map(function (k) { return [c[k] || 0, Site.HEX[k]]; });
+    if ("dY" in c) segs = ["dY", "rY", "iY", "dN", "rN", "iN"].map(function (k) { return [N(c[k]), Site.HEX[k]]; });
     else segs = [[yes, "#1e8e4e"], [no, "#c62828"]];
     var yp = tot ? (100 * yes / tot).toFixed(1) : "0.0", np = tot ? (100 - parseFloat(yp)).toFixed(1) : "0.0";
     var h = '<div class="tw">' + (noPills ? "" : '<div class="pills"><span class="pill y">YES ' + yes + '</span><span class="pill n">NO ' + no + "</span></div>");
