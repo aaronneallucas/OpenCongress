@@ -77,9 +77,14 @@
     nav.parentNode.insertBefore(box, nav.nextSibling);
     var esc = Site.esc, last = null, fetchedAt = 0, nextAt = 0, fails = 0, timer = null;
     var INTERVAL = {vote: 5000, active: 20000, quiet: 600000};   // vote in progress / floor active / nothing happening
+    function clockSecs(x) {   /* timer.value holds the time left as "9:44" (or "1:02:03"); seconds_remaining is unreliable */
+      var m = String(x == null ? "" : x).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+      return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) : NaN;
+    }
     function left(v) {
-      var tm = v && v.timer, sr = tm ? Number(tm.seconds_remaining) : NaN;
-      if (!isFinite(sr) || sr <= 0) return "";
+      var tm = v && v.timer; if (!tm) return "";
+      var sr = clockSecs(tm.value);
+      if (!isFinite(sr)) { sr = Number(tm.seconds_remaining); if (!isFinite(sr) || sr <= 1) return ""; }
       var s = Math.max(0, Math.round(sr - (Date.now() - fetchedAt) / 1000));
       return s > 0 ? " \u00b7 " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2) + " left" : "";
     }
