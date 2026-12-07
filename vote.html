@@ -109,10 +109,13 @@ function setCands(){
   var n={},pc={};CAND={};
   ids().forEach(function(id){var x=data[id];if(!x||key(x)!=="C")return;
     n[x.vote]=(n[x.vote]||0)+1;(pc[x.vote]=pc[x.vote]||{})[x.party]=(pc[x.vote][x.party]||0)+1});
-  var P={D:["#1f4e9c","#5b8fd6","#0b2e63"],R:["#b21f1f","#e06a6a","#6e0f0f"],I:["#e69f00","#009e73","#7b3fa0","#00a6c8"]},u={D:0,R:0,I:0};
+  var u={D:0,R:0,I:0},DK={D:HEX.dY,R:HEX.rY,I:HEX.iY},
+      LT={D:[HEX.dN,"#b3cbef","#6a9be0"],R:[HEX.rN,"#f2b9b9","#e07b7b"],I:[HEX.iN,"#dccaee","#a57fcb"]};
+  /* The Democrat and the Republican with the most votes get the dark party colors; every other candidate gets the light
+     color of the party most of their voters belong to, so votes for a non-standard nominee stand out. */
   Object.keys(n).sort(function(a,b){return n[b]-n[a]||(a<b?-1:1)}).forEach(function(nm){
     var best="I",m=0;["D","R","I"].forEach(function(p){if((pc[nm][p]||0)>m){m=pc[nm][p];best=p}});
-    var arr=P[best];CAND[nm]={n:n[nm],color:arr[u[best]%arr.length],by:pc[nm]};u[best]++})}
+    CAND[nm]={n:n[nm],color:u[best]===0?DK[best]:LT[best][(u[best]-1)%LT[best].length],text:DK[best],by:pc[nm]};u[best]++})}
 function candList(){return Object.keys(CAND).sort(function(a,b){return CAND[b].n-CAND[a].n||(a<b?-1:1)})}
 function color(x){
   var k=key(x);
@@ -122,7 +125,7 @@ function color(x){
   return HEX.VAC;}
 /* Present and not-voting boxes are outlined in their party color (as on Open Illinois); vacant seats keep the plain grey outline. */
 function pcol(x){return{D:HEX.dY,R:HEX.rY,I:HEX.iY}[x&&x.party]||"#8a8a8a"}
-function outline(x){var k=key(x);return(k==="P"||k==="NV")?"inset 0 0 0 3px "+pcol(x):"inset 0 0 0 1px rgba(128,128,128,.4)"}
+function outline(x){var k=key(x);return(k==="P"||k==="NV")?"inset 0 0 0 1.5px "+pcol(x):"inset 0 0 0 1px rgba(128,128,128,.4)"}
 function ids(){var a=[];Object.keys(T).forEach(function(st){for(var i=1;i<=T[st][2];i++)a.push(st+"-"+(i<10?"0":"")+i)});return a}
 function counts(){
   var c={dY:0,dN:0,rY:0,rN:0,iY:0,iN:0,dP:0,rP:0,iP:0,dNV:0,rNV:0,iNV:0,P:0,NV:0,VAC:0};
@@ -142,11 +145,11 @@ function legendHTML(c){
   if(candList().length){
     return candList().map(function(n){return'<div><i class="sw" style="background:'+CAND[n].color+'"></i>'+esc(n)+'</div>'}).join("")+
       '<div><i class="sw" style="background:'+HEX.P+'"></i>Present<i class="sw" style="background:#fff;margin-left:8px"></i>Not voting / vacant</div>'+
-      '<div class="small">Present and not-voting boxes have a thick outline in the member\'s party color.</div>';}
+      '<div class="small">Present and not-voting boxes have a thin outline in the member\'s party color.</div>';}
   var P=[["D","dY","dN"],["R","rY","rN"]];if(c.iY+c.iN)P.push(["I","iY","iN"]);
   var h=P.map(function(p){return'<div><b class="ltr" style="background:'+HEX[p[1]]+'">'+p[0]+'</b><i class="sw" style="background:'+HEX[p[1]]+'"></i>Yes<i class="sw" style="background:'+HEX[p[2]]+';margin-left:8px"></i>No</div>'}).join("");
   h+='<div><i class="sw" style="background:'+HEX.P+'"></i>Present<i class="sw" style="background:'+HEX.VAC+';margin-left:8px"></i>Not voting / vacant</div>'+
-    '<div class="small">Present and not-voting boxes have a thick outline in the member\'s party color.</div>';
+    '<div class="small">Present and not-voting boxes have a thin outline in the member\'s party color.</div>';
   return h;}
 function candTable(c){
   var L=candList(),rows=L.map(function(n){var b=CAND[n].by;
@@ -154,10 +157,17 @@ function candTable(c){
   rows.push('<tr><th>Present</th><td>'+(c.dP||0)+'</td><td>'+(c.rP||0)+'</td><td>'+(c.iP||0)+'</td><td>'+c.P+'</td></tr>');
   rows.push('<tr><th>Not voting</th><td>'+(c.dNV||0)+'</td><td>'+(c.rNV||0)+'</td><td>'+(c.iNV||0)+'</td><td>'+c.NV+'</td></tr>');
   return'<table class="pt ctab"><thead><tr><th></th><th>Dem.</th><th>Rep.</th><th>Ind.</th><th>Total</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';}
+/* Brackets for the candidate bar: candidates under 6% of the votes share one bracket, so labels never overlap. */
+function candGroups(){
+  var L=candList(),tot=0,g=[],small=null;L.forEach(function(n){tot+=CAND[n].n});
+  L.forEach(function(n){var seg=[CAND[n].n,CAND[n].color];
+    if(CAND[n].n/tot<.06){if(!small){small={n:0,segs:[]};g.push(small)}small.n+=CAND[n].n;small.segs.push(seg)}
+    else g.push({n:CAND[n].n,segs:[seg]})});
+  return{g:g,tot:tot};}
 function candBar(){
-  var L=candList(),tot=0;L.forEach(function(n){tot+=CAND[n].n});if(!tot)return"";
-  return'<div class="tw"><div class="brk">'+L.map(function(n){return'<div style="flex:'+CAND[n].n+'"><span class="cy">'+(100*CAND[n].n/tot).toFixed(1)+'%</span></div>'}).join("")+'</div>'+
-    '<div class="tbar">'+L.map(function(n){return'<i style="width:'+(CAND[n].n/tot*100)+'%;background:'+CAND[n].color+'"></i>'}).join("")+'</div></div>';}
+  var G=candGroups();if(!G.tot)return"";
+  return'<div class="tw"><div class="brk">'+G.g.map(function(g){return'<div style="flex:'+g.n+'"><span class="cy">'+(100*g.n/G.tot).toFixed(1)+'%</span></div>'}).join("")+'</div>'+
+    '<div class="tbar">'+G.g.map(function(g){return g.segs.map(function(sg){return'<i style="width:'+(sg[0]/G.tot*100)+'%;background:'+sg[1]+'"></i>'}).join("")}).join("")+'</div></div>';}
 function where(id,x){return CH==="senate"?id.split("-")[0]:(x&&x.guess?id.split("-")[0]+" (unknown)":id)}
 
 function build(){
@@ -224,7 +234,7 @@ function show(d){
   var id=d.dataset.id,x=data[id],k=key(x),vac=(k==="VAC"||!x);
   var h='<div class="nm">'+(vac?"Vacant":esc(x.rep))+"</div>"+'<div class="pr"><span class="k">'+(CH==="senate"?"State":"District")+'</span><span>'+where(id,x)+"</span></div>";
   if(!vac){
-    var vt=k==="Y"?'<span class="vy">YES</span>':k==="N"?'<span class="vn">NO</span>':k==="P"?'<span class="vp">PRESENT</span>':k==="C"?'<span class="vc">'+esc(String(x.vote).toUpperCase())+'</span>':"Not voting";
+    var vt=k==="Y"?'<span class="vy">YES</span>':k==="N"?'<span class="vn">NO</span>':k==="P"?'<span class="vp">PRESENT</span>':k==="C"?'<span class="vc" style="color:'+(CAND[x.vote]?CAND[x.vote].text:"#000")+'">'+esc(String(x.vote).toUpperCase())+'</span>':"Not voting";
     h+='<div class="pr"><span class="k">Party</span><span>'+esc(PN[x.party]||x.party)+'</span></div>'+
        '<div class="pr"><span class="k">Vote</span><span>'+vt+'</span></div>';}
   tip.innerHTML=h;tip.style.display="block";
@@ -349,7 +359,7 @@ function buildSVG(){
   if(tr0)trow(tr0,true,true);
   /* Bar with percentage brackets (black, regular weight). */
   var bx0=M+tw+50,by0=y+22,segs=[],grp=[];
-  if(cm){candList().forEach(function(n){grp.push({n:CAND[n].n,segs:[[CAND[n].n,CAND[n].color]]})})}
+  if(cm){grp=candGroups().g}
   else{
     grp=[{n:c.yes,segs:["dY","rY","iY"].map(function(s){return[c[s],HEX[s]]})},{n:c.no,segs:["dN","rN","iN"].map(function(s){return[c[s],HEX[s]]})}];}
   var tot=0;grp.forEach(function(g){tot+=g.n});
@@ -378,7 +388,7 @@ function buildSVG(){
         var bx2=sx+(i%s.w)*PITCH,by=sy+LAB+Math.floor(i/s.w)*PITCH;
         var tt=(k==="VAC"||!x)?id+": Vacant":x.rep+" ("+x.party+") "+where(id,x)+": "+x.vote;
         var thick=(k==="P"||k==="NV");
-        out.push(thick?'<rect x="'+(bx2+1.5)+'" y="'+(by+1.5)+'" width="'+(BOX-3)+'" height="'+(BOX-3)+'" rx="1" fill="'+color(x)+'" stroke="'+pcol(x)+'" stroke-width="3"><title>'+esc(tt)+'</title></rect>':'<rect x="'+bx2+'" y="'+by+'" width="'+BOX+'" height="'+BOX+'" rx="2" fill="'+color(x)+'" stroke="#b5b5b5" stroke-width=".6"><title>'+esc(tt)+'</title></rect>')}
+        out.push(thick?'<rect x="'+(bx2+.75)+'" y="'+(by+.75)+'" width="'+(BOX-1.5)+'" height="'+(BOX-1.5)+'" rx="1.5" fill="'+color(x)+'" stroke="'+pcol(x)+'" stroke-width="1.5"><title>'+esc(tt)+'</title></rect>':'<rect x="'+bx2+'" y="'+by+'" width="'+BOX+'" height="'+BOX+'" rx="2" fill="'+color(x)+'" stroke="#b5b5b5" stroke-width=".6"><title>'+esc(tt)+'</title></rect>')}
       yy+=LAB+s.rows*PITCH+RG});
     mapH=Math.max(mapH,yy-RG)});
   y+=mapH+24;
