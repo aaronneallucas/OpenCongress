@@ -104,23 +104,26 @@ function norm(v){v=String(v||"").toLowerCase();
   return"VAC";}
 function key(x){return x?norm(x.vote):"VAC"}
 /* Votes for a person (Speaker elections) arrive as the candidate's name. Each name gets its own color. */
-var CAND={};
+var CAND={},PL={};
+/* Speaker-style votes (the vote is a person's name). Democrats and Republicans who vote with the plurality of their own
+   party get the dark party color, those who vote for anyone else the light one; independents who vote get dark purple. */
 function setCands(){
-  var n={},pc={};CAND={};
+  var n={},pc={};CAND={};PL={};
   ids().forEach(function(id){var x=data[id];if(!x||key(x)!=="C")return;
     n[x.vote]=(n[x.vote]||0)+1;(pc[x.vote]=pc[x.vote]||{})[x.party]=(pc[x.vote][x.party]||0)+1});
-  var u={D:0,R:0,I:0},DK={D:HEX.dY,R:HEX.rY,I:HEX.iY},
-      LT={D:[HEX.dN,"#b3cbef","#6a9be0"],R:[HEX.rN,"#f2b9b9","#e07b7b"],I:[HEX.iN,"#dccaee","#a57fcb"]};
-  /* The Democrat and the Republican with the most votes get the dark party colors; every other candidate gets the light
-     color of the party most of their voters belong to, so votes for a non-standard nominee stand out. */
+  var best={D:["",0],R:["",0]};
   Object.keys(n).sort(function(a,b){return n[b]-n[a]||(a<b?-1:1)}).forEach(function(nm){
-    var best="I",m=0;["D","R","I"].forEach(function(p){if((pc[nm][p]||0)>m){m=pc[nm][p];best=p}});
-    CAND[nm]={n:n[nm],color:u[best]===0?DK[best]:LT[best][(u[best]-1)%LT[best].length],text:DK[best],by:pc[nm]};u[best]++})}
+    ["D","R"].forEach(function(p){if((pc[nm][p]||0)>best[p][1])best[p]=[nm,pc[nm][p]]})});
+  PL={D:best.D[0],R:best.R[0]};
+  Object.keys(n).forEach(function(nm){
+    var b="I",m=0;["D","R","I"].forEach(function(p){if((pc[nm][p]||0)>m){m=pc[nm][p];b=p}});
+    var dark={D:HEX.dY,R:HEX.rY,I:HEX.iY}[b],light={D:HEX.dN,R:HEX.rN,I:HEX.iY}[b];
+    CAND[nm]={n:n[nm],color:PL[b]===nm||b==="I"?dark:light,text:dark,by:pc[nm]}})}
 function candList(){return Object.keys(CAND).sort(function(a,b){return CAND[b].n-CAND[a].n||(a<b?-1:1)})}
 function color(x){
   var k=key(x);
   if(k==="Y"||k==="N")return HEX[x.party.toLowerCase()+k]||HEX.P;
-  if(k==="C")return CAND[x.vote]?CAND[x.vote].color:HEX.P;
+  if(k==="C"){if(x.party==="I")return HEX.iY;return x.vote===PL[x.party]?(x.party==="D"?HEX.dY:HEX.rY):(x.party==="D"?HEX.dN:HEX.rN)}
   if(k==="P")return HEX.P;
   return HEX.VAC;}
 /* Present and not-voting boxes are outlined in their party color (as on Open Illinois); vacant seats keep the plain grey outline. */
@@ -139,12 +142,12 @@ function counts(){
 function legendItems(c){
   var L=[[HEX.dY,"D Yes"],[HEX.dN,"D No"],[HEX.rY,"R Yes"],[HEX.rN,"R No"]];
   if(c.iY+c.iN)L.push([HEX.iY,"I Yes"],[HEX.iN,"I No"]);
-  if(candList().length)L=candList().map(function(n){return[CAND[n].color,n]});
+  if(candList().length){L=[[HEX.dY,"Democrat, with party plurality ("+(PL.D||"none")+")"],[HEX.dN,"Democrat, someone else"],[HEX.rY,"Republican, with party plurality ("+(PL.R||"none")+")"],[HEX.rN,"Republican, someone else"]];
+    if(c.I||ids().some(function(id){var x=data[id];return x&&x.party==="I"&&key(x)==="C"}))L.push([HEX.iY,"Independent"])}
   L.push([HEX.P,"Present"],[HEX.VAC,"Not voting / vacant"]);return L;}
 function legendHTML(c){
   if(candList().length){
-    return candList().map(function(n){return'<div><i class="sw" style="background:'+CAND[n].color+'"></i>'+esc(n)+'</div>'}).join("")+
-      '<div><i class="sw" style="background:'+HEX.P+'"></i>Present<i class="sw" style="background:#fff;margin-left:8px"></i>Not voting / vacant</div>'+
+    return legendItems(c).map(function(l){return'<div><i class="sw" style="background:'+l[0]+'"></i>'+esc(l[1])+'</div>'}).join("")+
       '<div class="small">Present and not-voting boxes have a thin outline in the member\'s party color.</div>';}
   var P=[["D","dY","dN"],["R","rY","rN"]];if(c.iY+c.iN)P.push(["I","iY","iN"]);
   var h=P.map(function(p){return'<div><b class="ltr" style="background:'+HEX[p[1]]+'">'+p[0]+'</b><i class="sw" style="background:'+HEX[p[1]]+'"></i>Yes<i class="sw" style="background:'+HEX[p[2]]+';margin-left:8px"></i>No</div>'}).join("");
@@ -159,10 +162,12 @@ function candTable(c){
   return'<table class="pt ctab"><thead><tr><th></th><th>Dem.</th><th>Rep.</th><th>Ind.</th><th>Total</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';}
 /* Brackets for the candidate bar: candidates under 6% of the votes share one bracket, so labels never overlap. */
 function candGroups(){
-  var L=candList(),tot=0,g=[],small=null;L.forEach(function(n){tot+=CAND[n].n});
-  L.forEach(function(n){var seg=[CAND[n].n,CAND[n].color];
-    if(CAND[n].n/tot<.06){if(!small){small={n:0,segs:[]};g.push(small)}small.n+=CAND[n].n;small.segs.push(seg)}
-    else g.push({n:CAND[n].n,segs:[seg]})});
+  var L=candList(),tot=0,g=[],small=null,cc={};L.forEach(function(n){tot+=CAND[n].n;cc[n]={}});
+  ids().forEach(function(id){var x=data[id];if(!x||key(x)!=="C")return;var col=color(x);cc[x.vote][col]=(cc[x.vote][col]||0)+1});
+  function segs(n){var o=cc[n];return Object.keys(o).sort(function(a,b){return o[b]-o[a]}).map(function(k){return[o[k],k]})}
+  L.forEach(function(n){
+    if(CAND[n].n/tot<.06){if(!small){small={n:0,segs:[]};g.push(small)}small.n+=CAND[n].n;small.segs=small.segs.concat(segs(n))}
+    else g.push({n:CAND[n].n,segs:segs(n)})});
   return{g:g,tot:tot};}
 function candBar(){
   var G=candGroups();if(!G.tot)return"";
