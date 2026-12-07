@@ -88,6 +88,7 @@ async function load(info){
     document.getElementById("msg").textContent=j.complete?"":"Still being collected: more meetings will appear after the next updates.";
   }catch(e){MEET=[];document.getElementById("msg").textContent="No hearing data saved yet for this Congress. It appears after the next update that includes hearings."}
   if(VIEW==="up"&&!Site.qs().get("view")){var t0=today();if(!MEET.some(function(m){return!m.x&&dpart(m)>=t0}))VIEW="past"}
+  if(!document.querySelector(".rss"))Site.rss(document.getElementById("sub"),CG,[["New meetings","data/feeds/meetings.xml"]]);
   LO=HI=1;buildTop(info);flt();draw();
 }
 document.getElementById("find").oninput=function(){LO=HI=1;draw()};

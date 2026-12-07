@@ -22,7 +22,8 @@ var IDX = [], SIZE = 50, LO = 1, HI = 1, CH = "house", CG = 119, busy = {};
 var HEX = Site.HEX, esc = Site.esc;
 
 function vk(v) { return v.session + "-" + v.roll; }
-function bar(v) {
+function bar(v) { return Site.tallyHTML(v, true); }
+function barOld(v) {
   var segs;
   if ("dY" in v) segs = ["dY", "rY", "iY", "dN", "rN", "iN"].map(function (k) { return [v[k], HEX[k]]; });
   else segs = [[v.yes, "#1e8e4e"], [v.no, "#c62828"]];

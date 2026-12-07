@@ -9,28 +9,28 @@
 <body>
 <div id="nav"></div>
 <h1>About Open Congress</h1>
-<p class="sub">A free website for exploring Congress.</p>
+<p class="sub">A free, static website for looking up how Congress votes, what it introduces, and who sits on which committee.</p>
 
 <div class="panel"><h2>What this site is</h2>
-<p>Open Congress shows roll call votes in the House and Senate, the bills introduced, members (including their committee assignments and contact information), committees, nominations, committee meetings, how members vote relative to each other and their parties, how often they miss votes, and tons of interconnected data. All of the data can be downloaded for free. It is inspired by ProPublica’s old Represent web app that closed in 2024.</p></div>
+<p>Open Congress shows roll call votes in the House and Senate, bills and their actions and subjects, members and their committees, nominations, hearings and meetings, and how members vote relative to each other and to their parties. It is inspired by ProPublica’s old Represent site and is built to be simple, fast, and fully downloadable.</p></div>
 
 <div class="panel"><h2>How it works</h2>
-<p>A scheduled job on GitHub collects public data and saves it as plain files in the project’s repository, and this website reads those files in your browser. All of these files can be downloaded from GitHub.</p>
+<p>There is no server. A scheduled job on GitHub collects public data and saves it as plain files in the project’s repository, and this website reads those files in your browser. Because everything is a file, anyone can download it and use it.</p>
 <ul>
 <li>Data comes from <a href="https://www.congress.gov" target="_blank" rel="noopener">Congress.gov</a> (through its public API), <a href="https://www.senate.gov" target="_blank" rel="noopener">Senate.gov</a>, and the <a href="https://clerk.house.gov" target="_blank" rel="noopener">House Clerk</a>.</li>
-<li>The live vote and floor box uses <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, which is run by House Democrats. At this time, there is no equivalent for the Senate, so it only displays this information for the House.</li>
-<li>Bill summaries are written by the Congressional Research Service. Most bills will never have a summary written, due to the volume of bills introduced.</li>
+<li>The live vote and floor box uses <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>.</li>
+<li>Bill summaries are written by the Congressional Research Service.</li>
 </ul></div>
 
 <div class="panel"><h2>Things to know</h2>
 <ul>
-<li>Collection runs in stages, so a new vote, bill, or hearing can take a little while to appear. Data collected from previous Congresses fill in over several updates. Generally, votes will appear immeadiately after the next update. Other information updates on a rolling basis. Sponsored and co-sponsored bills update every few days. Bill information updates infrequently.</li>
-<li>Scores like “against own party” and the Maverick score are calculated from the recorded votes; the <a href="data.html">Data</a> page and each page’s notes explain how. A "vote against party" is considered any vote where a member voted against the majority of their party. The Maverick score is calculated by subtracting the majority of the party from the minority on a vote, and awarding that total as points to a member.</li>
-<li>This website collects data from multiple sources. Usage of a data source should not be considered an endorsement of the data source's views, nor should it be considered an endorsement of our work by the data source.</li>
+<li>Collection runs in stages, so a new vote, bill, or hearing can take a little while to appear, and older details fill in over several updates.</li>
+<li>Scores like “against own party” and the Maverick score are calculated from the recorded votes; the <a href="data.html">Data</a> page and each page’s notes explain how.</li>
+<li>This site is not affiliated with Congress or any government body, and it takes no position on any member, party, or bill.</li>
 </ul></div>
 
 <div class="panel"><h2>Source code and data</h2>
-<p>The code and all collected data are in the <a href="https://github.com/aaronneallucas/OpenCongress" target="_blank" rel="noopener">GitHub repository</a>. You can <a href="https://github.com/aaronneallucas/OpenCongress/archive/refs/heads/main.zip">download everything as a ZIP</a>, or browse individual files on the <a href="data.html">Data</a> page. You are free to reuse this data for any purpose. Found a mistake? Open an issue on GitHub.</p></div>
+<p>The code and all collected data are in the <a href="https://github.com/aaronneallucas/OpenCongress" target="_blank" rel="noopener">GitHub repository</a>. You can <a href="https://github.com/aaronneallucas/OpenCongress/archive/refs/heads/main.zip">download everything as a ZIP</a>, or browse individual files on the <a href="data.html">Data</a> page. Found a mistake? Open an issue on GitHub.</p></div>
 
 <script src="site.js"></script>
 <script>Site.nav("about");</script>

@@ -20,17 +20,18 @@ h1 .pill{font-size:15px;vertical-align:middle;margin-left:8px}
 .st{font-size:11px;font-weight:600;color:var(--muted);height:13px;line-height:13px;margin-bottom:1px}
 .boxes{display:flex;flex-wrap:wrap;gap:2px}
 .d{width:var(--b);height:var(--b);border-radius:2px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(128,128,128,.4)}
+.cols .stack{min-width:0}.ctab td:first-child{text-align:left}.ctab .sw{margin-right:6px;vertical-align:-1px}
 .d:hover,.d:focus{outline:2px solid var(--fg);outline-offset:1px}
 .d.hit{outline:3px solid #f2b300;outline-offset:1px;position:relative;z-index:1}
 #tip{position:fixed;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:8px;padding:10px 12px;box-shadow:0 4px 14px rgba(0,0,0,.2);font-size:14px;display:none;z-index:20;min-width:200px}
 #tip .nm{font-size:19px;font-weight:700;line-height:1.2;padding-bottom:7px}
 #tip .pr{display:flex;justify-content:space-between;gap:16px;padding:5px 0;border-top:1px solid #d9d9d9}
 #tip .k{color:var(--muted)}
-#tip .vy{color:var(--yes);font-weight:700}#tip .vn{color:var(--no);font-weight:700}
+#tip .vy{color:var(--yes);font-weight:700}#tip .vn{color:var(--no);font-weight:700}#tip .vp,#tip .vc{color:#000;font-weight:700}
 .searchrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0 4px}
 #q{flex:1 1 280px;max-width:420px;width:auto}
 .filters{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px;align-items:center}
-.cols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:start}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;align-items:start}
 @media (max-width:700px){.cols{grid-template-columns:1fr}}
 .list{overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
 .list.big{max-height:380px}.list.p{max-height:110px}.list.nv{max-height:230px}
@@ -60,14 +61,7 @@ h1 .pill{font-size:15px;vertical-align:middle;margin-left:8px}
 
 <div class="searchrow"><input id="q" type="search" placeholder="Search members by name, state, or district" aria-label="Search members"><span class="small" id="qn" style="margin:0"></span></div>
 <div class="filters" id="filters"></div>
-<div class="cols">
-  <div><h2 class="cy" id="hy"></h2><div class="list big" id="ly"></div></div>
-  <div><h2 class="cn" id="hn"></h2><div class="list big" id="ln"></div></div>
-  <div class="stack">
-    <h2 class="cg" id="hp"></h2><div class="list p" id="lp"></div>
-    <h2 class="cg" id="hv"></h2><div class="list nv" id="lv"></div>
-  </div>
-</div>
+<div class="cols"></div>
 <div id="tip" role="tooltip"></div>
 
 <script src="site.js"></script>
@@ -106,13 +100,29 @@ function norm(v){v=String(v||"").toLowerCase();
   if(v==="no"||v==="nay"||v==="not guilty")return"N";
   if(v==="present")return"P";
   if(v==="not voting"||v==="nv")return"NV";
+  if(v)return"C";
   return"VAC";}
 function key(x){return x?norm(x.vote):"VAC"}
+/* Votes for a person (Speaker elections) arrive as the candidate's name. Each name gets its own color. */
+var CAND={};
+function setCands(){
+  var n={},pc={};CAND={};
+  ids().forEach(function(id){var x=data[id];if(!x||key(x)!=="C")return;
+    n[x.vote]=(n[x.vote]||0)+1;(pc[x.vote]=pc[x.vote]||{})[x.party]=(pc[x.vote][x.party]||0)+1});
+  var P={D:["#1f4e9c","#5b8fd6","#0b2e63"],R:["#b21f1f","#e06a6a","#6e0f0f"],I:["#e69f00","#009e73","#7b3fa0","#00a6c8"]},u={D:0,R:0,I:0};
+  Object.keys(n).sort(function(a,b){return n[b]-n[a]||(a<b?-1:1)}).forEach(function(nm){
+    var best="I",m=0;["D","R","I"].forEach(function(p){if((pc[nm][p]||0)>m){m=pc[nm][p];best=p}});
+    var arr=P[best];CAND[nm]={n:n[nm],color:arr[u[best]%arr.length],by:pc[nm]};u[best]++})}
+function candList(){return Object.keys(CAND).sort(function(a,b){return CAND[b].n-CAND[a].n||(a<b?-1:1)})}
 function color(x){
   var k=key(x);
   if(k==="Y"||k==="N")return HEX[x.party.toLowerCase()+k]||HEX.P;
+  if(k==="C")return CAND[x.vote]?CAND[x.vote].color:HEX.P;
   if(k==="P")return HEX.P;
   return HEX.VAC;}
+/* Present and not-voting boxes are outlined in their party color (as on Open Illinois); vacant seats keep the plain grey outline. */
+function pcol(x){return{D:HEX.dY,R:HEX.rY,I:HEX.iY}[x&&x.party]||"#8a8a8a"}
+function outline(x){var k=key(x);return(k==="P"||k==="NV")?"inset 0 0 0 3px "+pcol(x):"inset 0 0 0 1px rgba(128,128,128,.4)"}
 function ids(){var a=[];Object.keys(T).forEach(function(st){for(var i=1;i<=T[st][2];i++)a.push(st+"-"+(i<10?"0":"")+i)});return a}
 function counts(){
   var c={dY:0,dN:0,rY:0,rN:0,iY:0,iN:0,dP:0,rP:0,iP:0,dNV:0,rNV:0,iNV:0,P:0,NV:0,VAC:0};
@@ -120,17 +130,34 @@ function counts(){
     if(k==="Y"||k==="N")c[x.party.toLowerCase()+k]++;
     else if(k==="P"){c.P++;if(x.party)c[x.party.toLowerCase()+"P"]=(c[x.party.toLowerCase()+"P"]||0)+1}
     else if(k==="NV"){c.NV++;if(x.party)c[x.party.toLowerCase()+"NV"]=(c[x.party.toLowerCase()+"NV"]||0)+1}
+    else if(k==="C"){c.C=(c.C||0)+1}
     else c.VAC++});
   c.yes=c.dY+c.rY+c.iY;c.no=c.dN+c.rN+c.iN;return c;}
 function legendItems(c){
   var L=[[HEX.dY,"D Yes"],[HEX.dN,"D No"],[HEX.rY,"R Yes"],[HEX.rN,"R No"]];
   if(c.iY+c.iN)L.push([HEX.iY,"I Yes"],[HEX.iN,"I No"]);
+  if(candList().length)L=candList().map(function(n){return[CAND[n].color,n]});
   L.push([HEX.P,"Present"],[HEX.VAC,"Not voting / vacant"]);return L;}
 function legendHTML(c){
+  if(candList().length){
+    return candList().map(function(n){return'<div><i class="sw" style="background:'+CAND[n].color+'"></i>'+esc(n)+'</div>'}).join("")+
+      '<div><i class="sw" style="background:'+HEX.P+'"></i>Present<i class="sw" style="background:#fff;margin-left:8px"></i>Not voting / vacant</div>'+
+      '<div class="small">Present and not-voting boxes have a thick outline in the member\'s party color.</div>';}
   var P=[["D","dY","dN"],["R","rY","rN"]];if(c.iY+c.iN)P.push(["I","iY","iN"]);
   var h=P.map(function(p){return'<div><b class="ltr" style="background:'+HEX[p[1]]+'">'+p[0]+'</b><i class="sw" style="background:'+HEX[p[1]]+'"></i>Yes<i class="sw" style="background:'+HEX[p[2]]+';margin-left:8px"></i>No</div>'}).join("");
-  h+='<div><i class="sw" style="background:'+HEX.P+'"></i>Present<i class="sw" style="background:'+HEX.VAC+';margin-left:8px"></i>Not voting / vacant</div>';
+  h+='<div><i class="sw" style="background:'+HEX.P+'"></i>Present<i class="sw" style="background:'+HEX.VAC+';margin-left:8px"></i>Not voting / vacant</div>'+
+    '<div class="small">Present and not-voting boxes have a thick outline in the member\'s party color.</div>';
   return h;}
+function candTable(c){
+  var L=candList(),rows=L.map(function(n){var b=CAND[n].by;
+    return'<tr><th><i class="sw" style="background:'+CAND[n].color+'"></i>'+esc(n)+'</th><td>'+(b.D||0)+'</td><td>'+(b.R||0)+'</td><td>'+(b.I||0)+'</td><td>'+CAND[n].n+'</td></tr>'});
+  rows.push('<tr><th>Present</th><td>'+(c.dP||0)+'</td><td>'+(c.rP||0)+'</td><td>'+(c.iP||0)+'</td><td>'+c.P+'</td></tr>');
+  rows.push('<tr><th>Not voting</th><td>'+(c.dNV||0)+'</td><td>'+(c.rNV||0)+'</td><td>'+(c.iNV||0)+'</td><td>'+c.NV+'</td></tr>');
+  return'<table class="pt ctab"><thead><tr><th></th><th>Dem.</th><th>Rep.</th><th>Ind.</th><th>Total</th></tr></thead><tbody>'+rows.join("")+'</tbody></table>';}
+function candBar(){
+  var L=candList(),tot=0;L.forEach(function(n){tot+=CAND[n].n});if(!tot)return"";
+  return'<div class="tw"><div class="brk">'+L.map(function(n){return'<div style="flex:'+CAND[n].n+'"><span class="cy">'+(100*CAND[n].n/tot).toFixed(1)+'%</span></div>'}).join("")+'</div>'+
+    '<div class="tbar">'+L.map(function(n){return'<i style="width:'+(CAND[n].n/tot*100)+'%;background:'+CAND[n].color+'"></i>'}).join("")+'</div></div>';}
 function where(id,x){return CH==="senate"?id.split("-")[0]:(x&&x.guess?id.split("-")[0]+" (unknown)":id)}
 
 function build(){
@@ -156,11 +183,12 @@ function build(){
   render();}
 
 function render(){
-  var c=counts();
-  document.querySelectorAll(".d").forEach(function(d){d.style.background=color(data[d.dataset.id])});
+  setCands();
+  var c=counts(),cm=candList().length>0;
+  document.querySelectorAll(".d").forEach(function(d){var x=data[d.dataset.id];d.style.background=color(x);d.style.boxShadow=outline(x)});
   var rp0=Site.resultPill(cur&&cur.result);
-  document.getElementById("ptab").innerHTML=Site.partyTable(c,rp0&&rp0.known?rp0.c==="y":null);
-  document.getElementById("tally").innerHTML=Site.tallyHTML(c,true);
+  document.getElementById("ptab").innerHTML=cm?candTable(c):Site.partyTable(c,rp0&&rp0.known?rp0.c==="y":null);
+  document.getElementById("tally").innerHTML=cm?candBar():Site.tallyHTML(c,true);
   document.getElementById("other").textContent=c.VAC?"Vacant: "+c.VAC:"";
   document.getElementById("legend").innerHTML=legendHTML(c);
   lists();}
@@ -168,28 +196,26 @@ function render(){
 function lists(){
   document.querySelectorAll("#filters button").forEach(function(b){b.classList.toggle("on",b.dataset.p===pf)});
   var terms=document.getElementById("q").value.toLowerCase().split(/\s+/).filter(Boolean);
-  var G={Y:[],N:[],P:[],NV:[]};
+  var GR=[],cands=candList();
+  if(cands.length)cands.forEach(function(n){GR.push({k:"C:"+n,t:"Voted for "+n,cls:"cg",c:"big"})});
+  else{GR.push({k:"Y",t:"Voted YES",cls:"cy",c:"big"},{k:"N",t:"Voted NO",cls:"cn",c:"big"})}
+  GR.push({k:"P",t:"Present",cls:"cg",c:"p",st:1},{k:"NV",t:"Not voting",cls:"cg",c:"nv",st:1});
+  var G={};GR.forEach(function(g){G[g.k]=[]});
   ids().forEach(function(id){
-    var x=data[id],k=key(x);
-    if(!x||!G[k])return;
+    var x=data[id],k=key(x);if(!x||k==="VAC")return;
+    var gk=k==="C"?"C:"+x.vote:k;if(!G[gk])return;
     if(pf!=="ALL"&&x.party!==pf)return;
     var hay=(x.rep+" "+x.state+" "+id+" "+id.replace("-"," ")).toLowerCase();
     for(var i=0;i<terms.length;i++)if(hay.indexOf(terms[i])<0)return;
-    G[k].push([id,x]);});
+    G[gk].push([id,x]);});
   var cmp=function(a,b){var A=a[1],B2=b[1];return(A.last||"").localeCompare(B2.last||"",undefined,{sensitivity:"base"})||(A.first||"").localeCompare(B2.first||"",undefined,{sensitivity:"base"})||(a[0]<b[0]?-1:1)};
-  ["Y","N","P","NV"].forEach(function(k){G[k].sort(cmp)});
-  function fill(el,arr){
-    el.innerHTML=arr.length?arr.map(function(a){
-      var x=a[1];
-      return'<div><i class="sw" style="background:'+color(x)+'"></i><a href="'+Site.memberHref(x.id,CG)+'">'+esc(x.rep)+'</a><small>'+x.party+' · '+where(a[0],x)+'</small></div>'}).join(""):'<div><small>None</small></div>';}
-  fill(document.getElementById("ly"),G.Y);fill(document.getElementById("ln"),G.N);
-  fill(document.getElementById("lp"),G.P);fill(document.getElementById("lv"),G.NV);
-  document.getElementById("hy").textContent="Voted YES ("+G.Y.length+")";
-  document.getElementById("hn").textContent="Voted NO ("+G.N.length+")";
-  document.getElementById("hp").textContent="Present ("+G.P.length+")";
-  document.getElementById("hv").textContent="Not voting ("+G.NV.length+")";
-  var total=G.Y.length+G.N.length+G.P.length+G.NV.length,ring=null;
-  if(terms.length&&total===1)ring=[].concat(G.Y,G.N,G.P,G.NV)[0][0];
+  function sect(g){G[g.k].sort(cmp);
+    return'<h2 class="'+g.cls+'">'+esc(g.t)+' ('+G[g.k].length+')</h2><div class="list '+g.c+'">'+(G[g.k].length?G[g.k].map(function(a){var x=a[1];
+      return'<div><i class="sw" style="background:'+color(x)+';box-shadow:'+outline(x)+'"></i><a href="'+Site.memberHref(x.id,CG)+'">'+esc(x.rep)+'</a><small>'+x.party+' \u00b7 '+where(a[0],x)+'</small></div>'}).join(""):'<div><small>None</small></div>')+'</div>';}
+  var main=GR.filter(function(g){return!g.st}),st=GR.filter(function(g){return g.st});
+  document.querySelector(".cols").innerHTML=main.map(function(g){return"<div>"+sect(g)+"</div>"}).join("")+'<div class="stack">'+st.map(sect).join("")+"</div>";
+  var total=0,ring=null,all=[];GR.forEach(function(g){total+=G[g.k].length;all=all.concat(G[g.k])});
+  if(terms.length&&total===1)ring=all[0][0];
   document.querySelectorAll(".d").forEach(function(d){d.classList.toggle("hit",d.dataset.id===ring)});
   document.getElementById("qn").textContent=terms.length?(total===1?"1 match (circled in gold on the map)":total+" matches"):"";}
 
@@ -198,7 +224,7 @@ function show(d){
   var id=d.dataset.id,x=data[id],k=key(x),vac=(k==="VAC"||!x);
   var h='<div class="nm">'+(vac?"Vacant":esc(x.rep))+"</div>"+'<div class="pr"><span class="k">'+(CH==="senate"?"State":"District")+'</span><span>'+where(id,x)+"</span></div>";
   if(!vac){
-    var vt=k==="Y"?'<span class="vy">YES</span>':k==="N"?'<span class="vn">NO</span>':k==="P"?"Present":"Not voting";
+    var vt=k==="Y"?'<span class="vy">YES</span>':k==="N"?'<span class="vn">NO</span>':k==="P"?'<span class="vp">PRESENT</span>':k==="C"?'<span class="vc">'+esc(String(x.vote).toUpperCase())+'</span>':"Not voting";
     h+='<div class="pr"><span class="k">Party</span><span>'+esc(PN[x.party]||x.party)+'</span></div>'+
        '<div class="pr"><span class="k">Vote</span><span>'+vt+'</span></div>';}
   tip.innerHTML=h;tip.style.display="block";
@@ -287,26 +313,60 @@ function buildSVG(){
   var sub=[CH==="senate"?"U.S. Senate":"U.S. House",cur&&cur.question,cur&&cur.date?fmtDate(cur.date):"",rp&&!rp.known?(cur&&cur.result):""].filter(Boolean).join("  \u00b7  ");
   out.push('<text x="'+M+'" y="'+(y+8)+'" font-size="16" fill="#6b6b66">'+esc(sub)+'</text>');
   y+=34;
-  var BW=420,tot=c.yes+c.no;
-  out.push('<rect x="'+M+'" y="'+y+'" width="96" height="26" rx="13" fill="#1e8e4e"/><text x="'+(M+48)+'" y="'+(y+18)+'" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">YES '+c.yes+'</text>');
-  out.push('<rect x="'+(M+106)+'" y="'+y+'" width="84" height="26" rx="13" fill="#c62828"/><text x="'+(M+148)+'" y="'+(y+18)+'" font-size="15" font-weight="700" fill="#fff" text-anchor="middle">NO '+c.no+'</text>');
-  y+=38;
+  var cm=candList().length>0,BW=420,GRY="#6b6b66",LN="#d9d9d9";
+  /* Tally table, as on the page. */
+  var hdr,rows,tr0;
+  if(cm){
+    hdr=["Dem.","Rep.","Ind.","Total"];
+    rows=candList().map(function(n){var bb=CAND[n].by;return{l:n,sw:CAND[n].color,v:[bb.D||0,bb.R||0,bb.I||0,CAND[n].n]}});
+    rows.push({l:"Present",v:[c.dP||0,c.rP||0,c.iP||0,c.P]},{l:"Not voting",v:[c.dNV||0,c.rNV||0,c.iNV||0,c.NV]});tr0=null;
+  }else{
+    hdr=["Yes","No","Present","Not voting"];
+    var pr=[["Democratic","d"],["Republican","r"]];if((c.iY||0)+(c.iN||0)+(c.iP||0)+(c.iNV||0))pr.push(["Independent","i"]);
+    var T0=[0,0,0,0];
+    rows=pr.map(function(p){var v=[c[p[1]+"Y"]||0,c[p[1]+"N"]||0,c[p[1]+"P"]||0,c[p[1]+"NV"]||0];v.forEach(function(n,i){T0[i]+=n});return{l:p[0],v:v}});
+    tr0={l:"Total",v:T0,pass:rp&&rp.known?rp.c:null};
+  }
+  var CWD=cm?80:100,LW=cm?200:140,RH=28,ty=y;
+  out.push('<text x="'+M+'" y="'+(ty+14)+'" font-size="12" font-weight="700" fill="'+GRY+'"></text>');
+  hdr.forEach(function(h,i){out.push('<text x="'+(M+LW+(i+1)*CWD-10)+'" y="'+(ty+14)+'" font-size="12" font-weight="700" fill="'+GRY+'" text-anchor="end">'+h+'</text>')});
+  var tw=LW+hdr.length*CWD;
+  out.push('<line x1="'+M+'" x2="'+(M+tw)+'" y1="'+(ty+22)+'" y2="'+(ty+22)+'" stroke="#999" stroke-width="2"/>');
+  ty+=22;
+  function trow(r,bold,top){
+    var by=ty+RH-9;
+    if(top)out.push('<line x1="'+M+'" x2="'+(M+tw)+'" y1="'+(ty+(bold?0:0))+'" y2="'+ty+'" stroke="#999" stroke-width="2"/>');
+    var lx2=M+10;
+    if(r.sw){out.push('<rect x="'+M+'" y="'+(ty+8)+'" width="12" height="12" rx="2" fill="'+r.sw+'" stroke="#b5b5b5" stroke-width=".6"/>');lx2=M+19}
+    out.push('<text x="'+lx2+'" y="'+by+'" font-size="15" font-weight="'+(bold?700:600)+'" fill="#1d1d1b">'+esc(r.l)+'</text>');
+    r.v.forEach(function(n,i){
+      var t=String(n),mk="";
+      if(r.pass&&i===0&&r.pass==="y")mk=' \u2713';if(r.pass&&i===1&&r.pass==="n")mk=' \u2717';
+      out.push('<text x="'+(M+LW+(i+1)*CWD-10)+'" y="'+by+'" font-size="15" font-weight="'+(bold?700:400)+'" fill="#1d1d1b" text-anchor="end">'+t+(mk?'<tspan fill="'+(r.pass==="y"?"#1e8e4e":"#c62828")+'" font-weight="800">'+mk+'</tspan>':"")+'</text>')});
+    ty+=RH;
+    if(!bold)out.push('<line x1="'+M+'" x2="'+(M+tw)+'" y1="'+ty+'" y2="'+ty+'" stroke="'+LN+'"/>')}
+  rows.forEach(function(r){trow(r,false)});
+  if(tr0)trow(tr0,true,true);
+  /* Bar with percentage brackets (black, regular weight). */
+  var bx0=M+tw+50,by0=y+22,segs=[],grp=[];
+  if(cm){candList().forEach(function(n){grp.push({n:CAND[n].n,segs:[[CAND[n].n,CAND[n].color]]})})}
+  else{
+    grp=[{n:c.yes,segs:["dY","rY","iY"].map(function(s){return[c[s],HEX[s]]})},{n:c.no,segs:["dN","rN","iN"].map(function(s){return[c[s],HEX[s]]})}];}
+  var tot=0;grp.forEach(function(g){tot+=g.n});
+  var BX=(bx0+BW+M>W)?M:bx0,BY=(BX===M)?ty+16:by0;
   if(tot){
-    var yp=(100*c.yes/tot).toFixed(1),np=(100-parseFloat(yp)).toFixed(1),yw=c.yes/tot*BW;
-    function brk(x0,w,label,col){
-      out.push('<text x="'+(x0+w/2).toFixed(1)+'" y="'+(y+12)+'" font-size="14" font-weight="700" fill="'+col+'" text-anchor="middle">'+label+'</text>');
-      out.push('<path d="M'+(x0+2).toFixed(1)+' '+(y+26)+' V'+(y+19)+' H'+(x0+w-2).toFixed(1)+' V'+(y+26)+'" fill="none" stroke="#666" stroke-width="1.5"/>')}
-    if(c.yes)brk(M,yw,yp+"%","#1e8e4e");
-    if(c.no)brk(M+yw,BW-yw,np+"%","#c62828");}
+    var gx=BX;
+    grp.forEach(function(g){if(!g.n)return;var w=g.n/tot*BW;
+      out.push('<text x="'+(gx+w/2).toFixed(1)+'" y="'+(BY+12)+'" font-size="14" fill="#111" text-anchor="middle">'+(100*g.n/tot).toFixed(1)+'%</text>');
+      out.push('<path d="M'+(gx+2).toFixed(1)+' '+(BY+26)+' V'+(BY+19)+' H'+(gx+w-2).toFixed(1)+' V'+(BY+26)+'" fill="none" stroke="#666" stroke-width="1.5"/>');gx+=w});
+    out.push('<rect x="'+BX+'" y="'+(BY+30)+'" width="'+BW+'" height="20" rx="3" fill="#f1f1ee"/>');
+    gx=BX;
+    grp.forEach(function(g){g.segs.forEach(function(sg){if(!sg[0])return;var w=sg[0]/tot*BW;
+      out.push('<rect x="'+gx.toFixed(2)+'" y="'+(BY+30)+'" width="'+w.toFixed(2)+'" height="20" fill="'+sg[1]+'"/>');gx+=w})});}
+  var bandB=tot?BY+50:0;
+  y=Math.max(ty,bandB)+16;
+  out.push('<text x="'+M+'" y="'+(y+4)+'" font-size="14" fill="'+GRY+'">Vacant: '+c.VAC+'</text>');
   y+=30;
-  out.push('<rect x="'+M+'" y="'+y+'" width="'+BW+'" height="20" rx="3" fill="#f1f1ee"/>');
-  var bx=M;
-  ["dY","rY","iY","dN","rN","iN"].forEach(function(s){
-    if(!c[s]||!tot)return;var w=c[s]/tot*BW;
-    out.push('<rect x="'+bx.toFixed(2)+'" y="'+y+'" width="'+w.toFixed(2)+'" height="20" fill="'+HEX[s]+'"/>');bx+=w});
-  y+=20+20;
-  out.push('<text x="'+M+'" y="'+(y+4)+'" font-size="14" fill="#6b6b66">Present: '+c.P+'  ·  Not voting: '+c.NV+'  ·  Vacant: '+c.VAC+'</text>');
-  y+=34;
   var mx=(W-mapW)/2,mapH=0;
   L.forEach(function(col){
     var yy=0;
@@ -317,7 +377,8 @@ function buildSVG(){
         var id=s.st+"-"+(i+1<10?"0":"")+(i+1),x=data[id],k=key(x);
         var bx2=sx+(i%s.w)*PITCH,by=sy+LAB+Math.floor(i/s.w)*PITCH;
         var tt=(k==="VAC"||!x)?id+": Vacant":x.rep+" ("+x.party+") "+where(id,x)+": "+x.vote;
-        out.push('<rect x="'+bx2+'" y="'+by+'" width="'+BOX+'" height="'+BOX+'" rx="2" fill="'+color(x)+'" stroke="#b5b5b5" stroke-width=".6"><title>'+esc(tt)+'</title></rect>')}
+        var thick=(k==="P"||k==="NV");
+        out.push(thick?'<rect x="'+(bx2+1.5)+'" y="'+(by+1.5)+'" width="'+(BOX-3)+'" height="'+(BOX-3)+'" rx="1" fill="'+color(x)+'" stroke="'+pcol(x)+'" stroke-width="3"><title>'+esc(tt)+'</title></rect>':'<rect x="'+bx2+'" y="'+by+'" width="'+BOX+'" height="'+BOX+'" rx="2" fill="'+color(x)+'" stroke="#b5b5b5" stroke-width=".6"><title>'+esc(tt)+'</title></rect>')}
       yy+=LAB+s.rows*PITCH+RG});
     mapH=Math.max(mapH,yy-RG)});
   y+=mapH+24;
@@ -327,6 +388,7 @@ function buildSVG(){
     lx+=19+l[1].length*6.6+18});
   y+=34;
   out.push('<text x="'+M+'" y="'+(y+4)+'" font-size="12" fill="#6b6b66">Data: '+(CH==="senate"?"Senate.gov":"Congress.gov")+'</text>');
+  out.push('<text x="'+(W-M)+'" y="'+(y+4)+'" font-size="11" fill="#a0a09a" text-anchor="end">CC0 \u00b7 congress.openinvestigations.org</text>');
   var H=y+M-6;
   return{w:W,h:H,svg:'<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="'+F+'"><rect width="'+W+'" height="'+H+'" fill="#fff"/>'+out.join("")+'</svg>'};}
 function csvCell(v){v=String(v==null?"":v);if(/^[=+\-@]/.test(v))v="'"+v;return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}

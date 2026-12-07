@@ -17,7 +17,7 @@
 <p class="small" id="dlrow"><b>Download this bill’s data:</b> <button type="button" id="dlc">Cosponsors (CSV)</button> <button type="button" id="dlj">Bill record (JSON)</button></p>
 <div class="panel" id="sump"><h2>Summary</h2><div class="sumtext" id="sum"></div><p class="small" id="sumn"></p></div>
 <div class="panel" id="tickp" style="display:none"><h2>Cosponsors by party</h2><div id="ticks" style="line-height:0"></div><p class="small" id="tickn"></p></div>
-<div class="panel" id="chp" style="display:none"><h2>Cosponsors over time</h2><div class="chart" id="cch" style="max-width:760px"></div><div class="lg" id="clg"></div><p class="small">Dates are when each member signed on, so the first step is the bill’s original cosponsors. The horizontal axis spans the two years of the Congress.</p></div>
+<div class="panel" id="chp" style="display:none"><h2>Cosponsors over time</h2><div class="chart" id="cch" style="max-width:760px"></div><div class="lg" id="clg"></div><p class="small">Dates are when each member signed on. The chart starts on the day the bill was introduced, so the first step is its original cosponsors.</p></div>
 <div class="chips" id="btabs"><button data-t="votes" class="on">Roll call votes</button><button data-t="act">Actions</button><button data-t="cos">Cosponsors</button><button data-t="hear">Hearings</button></div>
 <div class="panel" id="p-votes"><div id="votes"></div></div>
 <div class="panel" id="p-cos" style="display:none"><div id="cosl"></div></div>
@@ -63,10 +63,15 @@ function card(k,v,d){return'<div class="card"><div class="k">'+esc(k)+'</div><di
   if(dated.length>1){document.getElementById("chp").style.display="";
     var pcd=function(x){return x.c.party==="D"?"D":x.c.party==="R"?"R":"I"};
     var S=[["All cosponsors","#222",dated],["Democratic",Site.HEX.dY,dated.filter(function(x){return pcd(x)==="D"})],["Republican",Site.HEX.rY,dated.filter(function(x){return pcd(x)==="R"})]].filter(function(s){return s[2].length}).map(function(s,i){return{label:s[0],color:s[1],bold:i===0,c:Site.cumulative(s[2],CG)}});
-    Site.lineChart(document.getElementById("cch"),S,{w:760,h:280,label:"Cosponsors over time"});
+    var c0=Site.congressStart(CG),dayOf=function(d){var t=Date.parse(String(d||"").slice(0,10));return isNaN(t)?null:Math.max(0,Math.round((t-c0)/86400000))};
+    var i0=dayOf(rec&&rec.d),firstCo=Math.min.apply(null,dated.map(function(x){return dayOf(x.date)}).filter(function(x){return x!=null}));
+    if(i0==null||i0>firstCo)i0=firstCo;
+    var lastCo=Math.max.apply(null,dated.map(function(x){return dayOf(x.date)}).filter(function(x){return x!=null})),todayD=Math.max(0,Math.min(730,Math.round((Date.now()-c0)/86400000)));
+    S.forEach(function(s){s.c.pts=s.c.pts.filter(function(p,k){return k>0});s.c.pts.unshift([i0,0]);s.c.pts.forEach(function(p){if(p[0]<i0)p[0]=i0});s.c.last=Math.max(s.c.last,i0)});
+    Site.lineChart(document.getElementById("cch"),S,{w:760,h:280,label:"Cosponsors over time",from:i0,to:Math.max(lastCo+14,Math.min(todayD,i0+180)),cg:CG});
     document.getElementById("clg").innerHTML=S.map(function(s){return'<span><i style="background:'+s.color+'"></i>'+s.label+" ("+s.c.total+")</span>"}).join("")}
   document.querySelector('#btabs [data-t="cos"]').textContent="Cosponsors ("+(rec?D+R+O:0)+")";
-  document.getElementById("cosl").innerHTML=cr.length?'<div class="tblwrap"><table class="tbl"><thead><tr><th>Member</th><th>Party</th><th>State</th><th>Date cosponsored</th></tr></thead><tbody>'+cr.map(function(x){return'<tr><td><a href="'+Site.memberHref(x.id,CG)+'">'+esc(x.e.first+" "+x.e.last)+'</a></td><td>'+esc(x.c.party||"")+"</td><td>"+esc((x.c.state||"")+(x.c.district?"-"+x.c.district:""))+"</td><td>"+(x.date?esc(Site.fmtDate(x.date)):"\u2014")+"</td></tr>"}).join("")+"</tbody></table></div>":'<p class="small">No cosponsors collected for this bill.</p>';
+  document.getElementById("cosl").innerHTML=cr.length?'<div class="tblwrap"><table class="tbl"><thead><tr><th>Member</th><th>Party</th><th>State</th><th>Date cosponsored</th></tr></thead><tbody>'+cr.map(function(x){return'<tr><td><a href="'+Site.memberHref(x.id,CG)+'">'+esc(x.e.first+" "+x.e.last)+'</a></td><td>'+(x.c.party?'<span class="badge '+(x.c.party==="D"||x.c.party==="R"?x.c.party:"I")+'">'+esc(x.c.party)+"</span>":"")+"</td><td>"+esc((x.c.state||"")+(x.c.district?"-"+x.c.district:""))+"</td><td>"+(x.date?esc(Site.fmtDate(x.date)):"\u2014")+"</td></tr>"}).join("")+"</tbody></table></div>":'<p class="small">No cosponsors collected for this bill.</p>';
   try{
     var sm=(await Site.json("data/summaries/"+CG+"/"+ty+"-"+Math.floor((n-1)/250)+".json"))[String(n)];
     if(sm&&sm.t){

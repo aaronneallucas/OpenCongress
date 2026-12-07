@@ -20,7 +20,7 @@ Environment variables:
   CONGRESSES         e.g. "118,119". Default: the current Congress, plus the previous one until 21 days after the new Congress begins.
   MAX_NEW            max new votes saved per chamber and Congress per run (default 400)
   TITLE_BUDGET       Max API requests for bill/amendment titles per run.
-  LEG_BUDGET         max API requests spent on bills per run (default 1200)
+  LEG_BUDGET         max API requests spent on bills per run (default 1500)
   LEG_REFRESH_DAYS   re-fetch a member's bills after this many days (default 5)
   OUT_DIR            default "data"
 
@@ -117,6 +117,21 @@ def note(msg):
 
 
 # ---------------------------------------------------------------- HTTP
+_STAMPS = []
+
+
+def pace():
+    """Stay under Congress.gov's 5,000 requests per hour: if the last hour already holds 4,700 requests, wait."""
+    now = time.time()
+    while _STAMPS and now - _STAMPS[0] > 3600:
+        _STAMPS.pop(0)
+    if len(_STAMPS) >= 4700:
+        wait = 3600 - (now - _STAMPS[0]) + 5
+        print("Rate limit pacing: waiting %d seconds" % wait, flush=True)
+        time.sleep(max(wait, 1))
+    _STAMPS.append(time.time())
+
+
 def get(path, **params):
     """One Congress.gov API request (JSON). Returns None on 404."""
     global REQS
@@ -126,6 +141,7 @@ def get(path, **params):
     for attempt in range(4):
         try:
             REQS += 1
+            pace()
             req = urllib.request.Request(url, headers={"User-Agent": "vote-archive"})
             with urllib.request.urlopen(req, timeout=60) as r:
                 return json.load(r)
@@ -1105,6 +1121,74 @@ def pcode_of(p):
     return p if p in ("D", "R") else "I"
 
 
+def update_new_bills(dirmap, cg, budget):
+    """Newly introduced bills show up on the site as soon as Congress.gov lists them, without waiting for the sponsor's own
+    bill list to be refreshed. Reads the newest-changed bills (1 request), then for each bill not yet known fetches its
+    title, introduction date and sponsor (1 request) and its cosponsors (1 request). Saved in billlist/{cg}/extra.json,
+    which build_bills merges in; once a member's own list has the bill, the member data wins."""
+    if budget <= 0:
+        return
+    base = os.path.join(OUT, "billlist", str(cg))
+    path = os.path.join(base, "extra.json")
+    extra = load_json(path, {})
+    known = set(extra)
+    meta = load_json(os.path.join(base, "meta.json"), {})
+    for ty, ks in (meta.get("chunks") or {}).items():
+        for k in ks:
+            for r in load_json(os.path.join(base, "%s-%d.json" % (ty, k)), []):
+                known.add(ty + " " + str(r.get("n")))
+    pcode = {}
+    for e in dirmap.values():
+        c = e["c"].get(str(cg))
+        if c is not None:
+            pcode[e["id"]] = pcode_of(c.get("party") or e.get("party"))
+    left = budget
+    today = datetime.date.today()
+
+    def cosponsors(t, n):
+        out, off = [], 0
+        while True:
+            j = get("/bill/%d/%s/%s/cosponsors" % (cg, t, n), offset=off)
+            rows = (j or {}).get("cosponsors") or []
+            for c in rows:
+                if c.get("bioguideId") and not c.get("sponsorshipWithdrawnDate"):
+                    out.append([c["bioguideId"], (c.get("sponsorshipDate") or "")[:10]])
+            if len(rows) < 250:
+                return out
+            off += 250
+
+    # cosponsors keep arriving in the first days: re-check recent extras
+    for key, r in list(extra.items()):
+        try:
+            age = (today - datetime.date.fromisoformat(r.get("d") or "1900-01-01")).days
+        except ValueError:
+            age = 999
+        if age <= 5 and left > 0:
+            t, n = split_bill(key)
+            left -= 1
+            r["cos"] = cosponsors(t, n)
+    j = get("/bill/%d" % cg, sort="updateDate desc", limit=250)
+    added = 0
+    for b in (j or {}).get("bills") or []:
+        ty, n = (b.get("type") or "").upper(), str(b.get("number") or "")
+        key = ty + " " + n
+        if not n.isdigit() or key in known or left < 2:
+            continue
+        d = get("/bill/%d/%s/%s" % (cg, ty.lower(), n))
+        left -= 1
+        bill = (d or {}).get("bill") or {}
+        sp = (bill.get("sponsors") or [{}])[0]
+        r = {"y": ty, "n": int(n), "t": (bill.get("title") or b.get("title") or "")[:400],
+             "d": (bill.get("introducedDate") or "")[:10], "s": sp.get("bioguideId") or "",
+             "sp": pcode_of(sp.get("party")) if sp.get("party") else pcode.get(sp.get("bioguideId"), "I")}
+        r["cos"] = cosponsors(ty.lower(), n)
+        left -= 1
+        extra[key] = r
+        added += 1
+    save_json(path, extra)
+    note("New bills: Congress %d, %d new bill(s) added from the newest-changed list, %d request(s) left" % (cg, added, left))
+
+
 def build_bills(dirmap, cgs):
     """data/billlist/{cg}/: every bill any tracked member sponsored, with cosponsor counts by party.
     recent.json (newest 400), {TYPE}-{k}.json chunks of 2000 bill numbers, and meta.json."""
@@ -1135,6 +1219,16 @@ def build_bills(dirmap, cgs):
                 cc = cos.setdefault(key, [0, 0, 0])
                 cc[{"D": 0, "R": 1}.get(p, 2)] += 1
                 cosids.setdefault(key, []).append([e["id"], x.get("date") or ""])
+        extra = load_json(os.path.join(OUT, "billlist", str(cg), "extra.json"), {})
+        pmap = {e["id"]: pcode_of((e["c"].get(str(cg)) or {}).get("party") or e.get("party")) for e in dirmap.values()}
+        for key, x in extra.items():
+            if key not in bills:
+                bills[key] = {"y": x["y"], "n": x["n"], "t": x.get("t") or "", "d": x.get("d") or "", "s": x.get("s") or "", "sp": x.get("sp") or "I"}
+            if key not in cos:
+                for cid, cdate in x.get("cos") or []:
+                    cc = cos.setdefault(key, [0, 0, 0])
+                    cc[{"D": 0, "R": 1}.get(pmap.get(cid, "I"), 2)] += 1
+                    cosids.setdefault(key, []).append([cid, cdate])
         for key, cc in cos.items():
             r = bills.get(key)
             if r:
@@ -1887,6 +1981,118 @@ def write_stats():
     save_json(os.path.join(OUT, "stats.json"), {"updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "totals": tot, "congresses": per})
 
 
+def write_feeds():
+    """RSS feeds (RSS 2.0) written to data/feeds/*.xml from files already on disk (no API requests).
+    SITE_URL is the public address of the site, e.g. https://aaronneallucas.github.io/OpenCongress/"""
+    from email.utils import format_datetime
+    base = os.environ.get("SITE_URL", "https://aaronneallucas.github.io/OpenCongress/").rstrip("/") + "/"
+    esc = lambda s: html.escape(str(s or ""), quote=True)
+    def when(d):
+        try:
+            d = str(d or "")[:19]
+            dt = datetime.datetime.fromisoformat(d if "T" in d else d + "T12:00:00")
+            return format_datetime(dt.replace(tzinfo=datetime.timezone.utc))
+        except Exception:
+            return None
+    def feed(name, title, desc, items, link):
+        out = ['<?xml version="1.0" encoding="UTF-8"?>',
+               '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>',
+               "<title>%s</title><link>%s</link><description>%s</description><language>en-us</language>" % (esc(title), esc(base + link), esc(desc)),
+               '<atom:link href="%s" rel="self" type="application/rss+xml"/>' % esc(base + "data/feeds/" + name + ".xml")]
+        for it in items[:50]:
+            out.append("<item><title>%s</title><link>%s</link><guid isPermaLink=\"false\">%s</guid>%s<description>%s</description></item>" % (
+                esc(it["t"]), esc(base + it["l"]), esc(it["g"]), ("<pubDate>%s</pubDate>" % it["d"]) if it.get("d") else "", esc(it["x"])))
+        out.append("</channel></rss>")
+        path = os.path.join(OUT, "feeds", name + ".xml"); os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(out))
+    cong = [c.get("congress") for c in ((load_json(os.path.join(OUT, "congresses.json"), {}) or {}).get("congresses") or [])]
+    cur = max(cong) if cong else None
+    if cur is None:
+        return
+    votes = {"house": [], "senate": []}
+    for ch in votes:
+        ix = load_json(os.path.join(OUT, ch, str(cur), "index.json"), []) or []
+        for v in sorted(ix, key=lambda v: str(v.get("date") or ""), reverse=True)[:50]:
+            what = (v.get("bill") + " \u2014 " if v.get("bill") else "") + (v.get("question") or "Roll call")
+            votes[ch].append({"t": "%s Roll Call %s: %s" % (ch.title(), v.get("roll"), what), "l": "vote.html#%s-%s-%s-%s" % (ch, cur, v.get("session"), v.get("roll")),
+                "g": "vote-%s-%s-%s-%s" % (ch, cur, v.get("session"), v.get("roll")), "d": when(v.get("date")),
+                "x": "%s. Yes %s, No %s, Present %s, Not voting %s." % (v.get("result") or "Result not recorded", v.get("yes"), v.get("no"), v.get("present"), v.get("notVoting"))})
+    both = sorted(votes["house"] + votes["senate"], key=lambda i: i.get("d") or "", reverse=True)
+    feed("votes", "Open Congress: latest roll call votes", "Newest House and Senate roll call votes.", both, "votes.html")
+    feed("house-votes", "Open Congress: House votes", "Newest House roll call votes.", votes["house"], "votes.html?chamber=house")
+    feed("senate-votes", "Open Congress: Senate votes", "Newest Senate roll call votes.", votes["senate"], "votes.html?chamber=senate")
+    laws = (load_json(os.path.join(OUT, "laws", "%s.json" % cur), {}) or {}).get("laws") or []
+    items = []
+    for l in sorted(laws, key=lambda l: str(l.get("date") or ""), reverse=True)[:50]:
+        items.append({"t": "%s: %s" % (l.get("law"), l.get("title") or ""), "l": "bill.html?congress=%s&type=%s&number=%s" % (cur, l.get("type"), l.get("number")),
+                      "g": "law-%s" % l.get("law"), "d": when(l.get("date")), "x": "%s %s became %s law %s." % (l.get("type"), l.get("number"), "private" if l.get("kind") == "priv" else "public", l.get("law"))})
+    feed("laws", "Open Congress: new laws", "Bills that became law this Congress.", items, "bills.html")
+    items = []
+    for r in (load_json(os.path.join(OUT, "nominations", "%s.json" % cur), {}) or {}).get("items") or []:
+        if re.match(r"^Confirmed by the Senate", r.get("t") or "", re.I):
+            items.append({"t": "Confirmed: %s" % (r.get("d") or ""), "l": "nomination.html?congress=%s&n=%s" % (cur, r.get("n")), "g": "nom-%s-%s" % (cur, r.get("n")),
+                          "d": when(r.get("a")), "x": "PN %s (%s). %s" % (r.get("n"), r.get("o") or "", r.get("t") or "")})
+    items.sort(key=lambda i: i.get("d") or "", reverse=True)
+    feed("nominations", "Open Congress: confirmed nominations", "Nominations confirmed by the Senate.", sorted(items, key=lambda i: i["g"], reverse=True) if False else items, "nominations.html")
+    # newest bills of the current Congress (introduced date), from the bill list chunks
+    allb = []
+    bdir = os.path.join(OUT, "billlist", str(cur))
+    if os.path.isdir(bdir):
+        for fn in sorted(os.listdir(bdir)):
+            if fn.endswith(".json") and fn != "meta.json":
+                for b in load_json(os.path.join(bdir, fn), []) or []:
+                    if isinstance(b, dict) and b.get("y") and b.get("n"):
+                        allb.append(b)
+    allb.sort(key=lambda b: str(b.get("d") or ""), reverse=True)
+    names = {}
+    for e in (load_json(os.path.join(OUT, "members", "directory.json"), []) or []):
+        if isinstance(e, dict) and e.get("id"):
+            names[e["id"]] = ("%s %s" % (e.get("first", ""), e.get("last", ""))).strip()
+    def bill_item(b, prefix=""):
+        lab = "%s %s" % (b.get("y"), b.get("n"))
+        sp = names.get(b.get("s") or "")
+        return {"t": "%s%s: %s" % (prefix, lab, b.get("t") or ""), "l": "bill.html?congress=%s&type=%s&number=%s" % (cur, b.get("y"), b.get("n")),
+                "g": "bill-%s-%s-%s" % (cur, b.get("y"), b.get("n")), "d": when(b.get("d")),
+                "x": ("Introduced %s%s. " % (b.get("d") or "", (" by " + sp) if sp else "")) + (b.get("m") or "")[:300]}
+    feed("bills", "Open Congress: newly introduced bills", "The newest bills and resolutions of the current Congress.", [bill_item(b) for b in allb[:50]], "bills.html")
+    # one pair of feeds per member (sponsored and cosponsored are separate)
+    ldir = os.path.join(OUT, "legislation")
+    nm = 0
+    if os.path.isdir(ldir):
+        for fn in sorted(os.listdir(ldir)):
+            if not fn.endswith(".json"):
+                continue
+            mid = fn[:-5]
+            slot = ((load_json(os.path.join(ldir, fn), {}) or {}).get("congresses") or {}).get(str(cur)) or {}
+            for kind, label in (("sponsored", "Sponsored"), ("cosponsored", "Cosponsored")):
+                rows = [b for b in (slot.get(kind) or []) if isinstance(b, dict) and b.get("type") and str(b.get("number") or "").isdigit()]
+                if not rows:
+                    continue
+                rows.sort(key=lambda b: str(b.get("date") or ""), reverse=True)
+                who = names.get(mid) or mid
+                its = [bill_item({"y": b["type"], "n": b["number"], "t": b.get("title"), "d": b.get("date"), "s": mid}, label + " ") for b in rows[:25]]
+                feed("members/%s-%s" % (mid, kind), "%s: %s bills" % (who, kind), "Bills %s by %s in the current Congress." % (kind, who), its, "member.html?id=%s&congress=%s" % (mid, cur))
+                nm += 1
+    # committee meetings: one feed per committee plus one for all
+    meet = [m for m in ((load_json(os.path.join(OUT, "hearings", "%s.json" % cur), {}) or {}).get("meetings") or []) if isinstance(m, dict) and m.get("id")]
+    meet.sort(key=lambda m: str(m.get("dt") or ""), reverse=True)
+    def meet_item(m):
+        coms = ", ".join(c.get("n", "") for c in (m.get("com") or []))
+        return {"t": "%s: %s" % (coms or m.get("ch", "").title(), m.get("ti") or "Meeting"), "l": "hearing.html?congress=%s&id=%s" % (cur, m["id"]), "g": "meeting-%s-%s" % (cur, m["id"]),
+                "d": when(m.get("dt")), "x": "%s on %s%s%s." % (m.get("ty") or "Meeting", str(m.get("dt") or "")[:10], (" at " + m["wh"]) if m.get("wh") else "", (" (" + m["st"] + ")") if m.get("st") and m.get("st") != "Scheduled" else "")}
+    feed("meetings", "Open Congress: committee meetings", "Newest hearings, markups and meetings.", [meet_item(m) for m in meet[:50]], "hearings.html")
+    bycom = {}
+    for m in meet:
+        for c in (m.get("com") or []):
+            if c.get("c"):
+                bycom.setdefault(c["c"], []).append(m)
+    for code, ms in bycom.items():
+        cname = next((c.get("n") for c in (ms[0].get("com") or []) if c.get("c") == code), code)
+        feed("committees/%s" % code, "Open Congress: %s meetings" % cname, "Hearings, markups and meetings of the %s." % cname, [meet_item(m) for m in ms[:25]], "committee.html?congress=%s&code=%s" % (cur, code))
+    log("RSS feeds written to %s/feeds (%d member feeds, %d committee feeds)" % (OUT, nm, len(bycom)))
+
+
 def write_status(cgs):
     save_json(os.path.join(OUT, "status.json"), {
         "updated": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1914,7 +2120,7 @@ def main():
     def on(name):
         return TASKS is None or name in TASKS
     max_new = int(os.environ.get("MAX_NEW", "400"))
-    leg_budget = int(os.environ.get("LEG_BUDGET", "1200"))
+    leg_budget = int(os.environ.get("LEG_BUDGET", "1500"))
     title_budget = int(os.environ.get("TITLE_BUDGET", "600"))
     dpath = os.path.join(OUT, "members", "directory.json")
     dirmap = {e["id"]: e for e in load_json(dpath, [])}
@@ -1934,7 +2140,7 @@ def main():
     plan.append("Presidential nominations (250 per request, up to %s requests)" % os.environ.get("NOM_BUDGET", "60"))
     plan.append("Committee meetings and hearings (one request per new or changed meeting, up to %s requests)" % os.environ.get("HEARING_BUDGET", "300"))
     plan.append("Committees and the bills referred to each (up to %s requests)" % os.environ.get("COMMITTEE_BUDGET", "150"))
-    plan.append("Bill actions, recorded votes and subjects (%s bills, up to %s requests)" % (os.environ.get("BILLDETAIL_SCOPE", "all"), os.environ.get("BILLDETAIL_BUDGET", "400")))
+    plan.append("Bill actions, recorded votes and subjects (%s bills, up to %s requests)" % (os.environ.get("BILLDETAIL_SCOPE", "all"), os.environ.get("BILLDETAIL_BUDGET", "3000")))
     plan.append("Add committees named in bill action histories to the committee bill lists")
     plan.append("Member contact details and committee assignments from congress-legislators")
     plan.append("Save sponsored/cosponsored counts and the data status")
@@ -1968,6 +2174,8 @@ def main():
     migrate_amendments()
     if on("legislation"):
         update_legislation(dirmap, keep, leg_budget, int(os.environ.get("LEG_REFRESH_DAYS", "5")), force)
+        if keep:
+            update_new_bills(dirmap, max(keep), int(os.environ.get("NEWBILL_BUDGET", "300")))
     step("Bill summaries")
     if on("summaries"):
         update_summaries(keep, int(os.environ.get("SUMMARY_BUDGET", "80")))
@@ -1991,7 +2199,7 @@ def main():
         update_committees(keep, int(os.environ.get("COMMITTEE_BUDGET", "150")))
     step("Bill actions and subjects")
     if on("billdetails"):
-        update_bill_details(keep, int(os.environ.get("BILLDETAIL_BUDGET", "400")), int(os.environ.get("BILLDETAIL_REFRESH_DAYS", "7")),
+        update_bill_details(keep, int(os.environ.get("BILLDETAIL_BUDGET", "3000")), int(os.environ.get("BILLDETAIL_REFRESH_DAYS", "7")),
                             os.environ.get("BILLDETAIL_SCOPE", "all").lower(), int(os.environ.get("BILLDETAIL_OTHER_REFRESH_DAYS", "30")))
     if on("billdetails") or on("committees"):
         step("Committees from bill action histories")
@@ -2008,6 +2216,10 @@ def main():
         write_stats()
     except Exception as e:
         log("Stats totals skipped: %s" % e)
+    try:
+        write_feeds()
+    except Exception as e:
+        log("RSS feeds skipped: %s" % e)
     log("")
     log("===== Summary (elapsed %s, %d API requests) =====" % (elapsed(), REQS))
     for line in SUMMARY:

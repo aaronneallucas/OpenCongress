@@ -65,6 +65,7 @@ async function drawBills(){
     :'<p class="small">Member lists are available for the current Congress once committee assignments have been saved.</p>';
   document.querySelectorAll("#tabs button").forEach(function(b){b.onclick=function(){document.querySelectorAll("#tabs button").forEach(function(y){y.classList.toggle("on",y===b)});
     ["bills","meet","mem"].forEach(function(t){document.getElementById("p-"+t).style.display=b.dataset.t===t?"":"none"})}});
+  Site.rss(document.getElementById("sub"),CG,[["New meetings","data/feeds/committees/"+CODE+".xml"]]);
   drawBills();
   var cnt={bills:KEYS.length,meet:meet.length,mem:mem.length},first=["bills","meet","mem"].filter(function(t){return cnt[t]>0})[0];
   if(first&&first!=="bills")document.querySelector('#tabs [data-t="'+first+'"]').click();

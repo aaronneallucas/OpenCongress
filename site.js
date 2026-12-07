@@ -112,13 +112,16 @@
       });
       var status = plain(now.text), inSession = fl.floor_activity || fl.voting || fl.live_video;
       box.className = "live calm";
+      var dbg = DEBUG ? '<pre class="small" style="white-space:pre-wrap">' + esc(JSON.stringify(f, null, 1).slice(0, 3000)) + "</pre>" : "";
+      /* The feed has no flag that says the House is out, so "in session" is shown only when the feed reports floor activity;
+         otherwise the box says what the feed says and makes no claim either way. */
       if (!status && !rows && !inSession && !fl.voting_day) {
-        box.innerHTML = head("House floor", " · No floor activity right now", false); box.style.display = ""; return;
+        box.innerHTML = head("House floor", " · No floor activity reported right now", false) + dbg + attrib(); box.style.display = ""; return;
       }
-      box.innerHTML = head("House floor", " · " + (inSession ? "In session" : "Not in session") + (fl.voting_day ? " · Voting day" : ""), inSession ? "on" : false) +
+      box.innerHTML = head("House floor", (inSession ? " · In session" : "") + (fl.voting_day ? " · Voting day" : ""), inSession ? "on" : false) +
         (status ? '<div class="lt">' + esc(status) + "</div>" : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
         (fl.live_video && f.floor_video && /^https?:/.test(f.floor_video.url || "") ? '<div class="lp"><a href="' + esc(f.floor_video.url) + '" target="_blank" rel="noopener">Watch the House floor live</a></div>' : "") +
-        attrib();
+        dbg + attrib();
       box.style.display = "";
     }
     function attrib() { return '<div class="lf">Floor information from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. Schedules can change.</div>'; }
@@ -141,7 +144,7 @@
       var rc = v.roll_call || {}, b = rc.bill || {}, t = pc(v.counts.totals);
       var D = pc(v.counts.blue), R = pc(v.counts.red), O = pc(v.counts.white);
       var c = {yes: t.y, no: t.n, dY: D.y, dN: D.n, rY: R.y, rN: R.n, iY: O.y, iN: O.n};
-      box.className = "live";
+      box.className = open ? "live open" : "live";
       box.innerHTML = head(open ? "House vote in progress" : "House vote just closed", (rc.number ? " · Roll call " + esc(rc.number) : "") + (open ? esc(left(v)) : ""), open ? true : false) +
         '<div class="lt">' + esc([b.number, b.title].filter(Boolean).join(" — ") || rc.description || "") + (rc.description && b.number ? " · " + esc(rc.description) : "") + "</div>" +
         '<div class="lchart">' + Site.tallyHTML(c) + "</div>" +
@@ -179,6 +182,16 @@
     loop();
   };
 
+  /* "Follow with RSS" row; feeds exist only for the newest Congress. after = element to insert behind, links = [[label, path], ...] */
+  Site.rss = async function (after, cg, links) {
+    if (!after || !links.length) return;
+    var info = await Site.congresses(), cur = info && info.congresses && Math.max.apply(null, info.congresses.map(function (c) { return c.congress; }));
+    if (cg != null && cur && +cg !== cur) return;
+    var p = document.createElement("p"); p.className = "small rss";
+    p.innerHTML = '<b>Follow with RSS:</b> ' + links.map(function (l) { return '<a href="' + l[1] + '">' + Site.esc(l[0]) + "</a>"; }).join(" · ") + ' <a href="data.html#feeds" title="What is RSS?">(what is this?)</a>';
+    after.parentNode.insertBefore(p, after.nextSibling);
+  };
+
   /* ---------- footer on every page ---------- */
   Site.REPO = "https://github.com/aaronneallucas/OpenCongress";
   Site.footer = function () {
@@ -186,13 +199,14 @@
     var f = document.createElement("footer");
     f.id = "sitefoot"; f.className = "sitefoot";
     f.innerHTML = '<div><a href="about.html">About</a> · <a href="' + Site.REPO + '" target="_blank" rel="noopener">Source code on GitHub</a> · ' +
-      '<a href="' + Site.REPO + '/archive/refs/heads/main.zip" rel="noopener">Download everything (ZIP)</a> · <a href="data.html">Data</a></div>' +
+      '<a href="' + Site.REPO + '/archive/refs/heads/main.zip" rel="noopener">Download everything (ZIP)</a> · <a href="data.html">Data</a> · <a href="data.html#feeds">RSS feeds</a></div>' +
       '<div>Data sources: <a href="https://www.congress.gov" target="_blank" rel="noopener">Congress.gov</a> · ' +
       '<a href="https://www.senate.gov" target="_blank" rel="noopener">Senate.gov</a> · ' +
       '<a href="https://clerk.house.gov" target="_blank" rel="noopener">House Clerk</a> · ' +
       '<a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a> (live votes)</div>' +
       '<div id="lastup">Last updated: checking…</div>';
     document.body.appendChild(f);
+    var al = document.createElement("link"); al.rel = "alternate"; al.type = "application/rss+xml"; al.title = "Open Congress: latest roll call votes"; al.href = "data/feeds/votes.xml"; document.head.appendChild(al);
     Site.json("data/status.json").then(function (st) {
       var d = new Date(st.updated);
       document.getElementById("lastup").textContent = "Data last updated: " + (isNaN(d) ? st.updated : d.toLocaleString([], {dateStyle: "medium", timeStyle: "short"}));
@@ -477,18 +491,26 @@
   /* series: [{label, color, bold, c:cumulative}] ; draws into el (SVG) and wires a hover readout */
   Site.lineChart = function (el, series, opt) {
     opt = opt || {};
-    var W = opt.w || 460, H = opt.h || 260, L = 44, R = 14, T = 12, B = 34, DAYS = 731;
+    var W = opt.w || 460, H = opt.h || 260, L = 44, R = 14, T = 12, B = 34, FROM = opt.from || 0, DAYS = opt.from != null ? Math.max(7, opt.to - opt.from) : 731;
     var ymax = 10;
     series.forEach(function (s) { ymax = Math.max(ymax, s.c.total); });
     var step = ymax <= 50 ? 10 : ymax <= 150 ? 25 : ymax <= 300 ? 50 : ymax <= 700 ? 100 : 200;
     ymax = Math.ceil(ymax / step) * step;
-    function X(d) { return L + d / DAYS * (W - L - R); }
+    function X(d) { return L + (d - FROM) / DAYS * (W - L - R); }
     function Y(v) { return T + (1 - v / ymax) * (H - T - B); }
     var g = "";
     for (var v = 0; v <= ymax; v += step)
       g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#e6e6e0"/><text x="' + (L - 6) + '" y="' + (Y(v) + 4) + '" font-size="11" fill="#6b6b66" text-anchor="end">' + v + "</text>";
-    [[0, "Jan 3"], [182, "Jul"], [365, "Jan, yr 2"], [547, "Jul"], [730, "Jan 3"]].forEach(function (t) {
-      g += '<text x="' + X(t[0]) + '" y="' + (H - 12) + '" font-size="11" fill="#6b6b66" text-anchor="' + (t[0] === 0 ? "start" : t[0] === 730 ? "end" : "middle") + '">' + t[1] + "</text>";
+    var TICKS = [[0, "Jan 3"], [182, "Jul"], [365, "Jan, yr 2"], [547, "Jul"], [730, "Jan 3"]];
+    if (opt.from != null) {   /* a range that starts when the bill was introduced: label five evenly spaced dates */
+      var c0 = Site.congressStart(opt.cg);
+      TICKS = [0, 1, 2, 3, 4].map(function (k) {
+        var dd = Math.round(FROM + DAYS * k / 4);
+        return [dd, new Date(c0 + dd * 86400000).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"})];
+      });
+    }
+    TICKS.forEach(function (t) {
+      g += '<text x="' + X(t[0]) + '" y="' + (H - 12) + '" font-size="11" fill="#6b6b66" text-anchor="' + (t === TICKS[0] ? "start" : t === TICKS[TICKS.length - 1] ? "end" : "middle") + '">' + t[1] + "</text>";
     });
     series.slice().reverse().forEach(function (s) {
       var d = "", prev = 0;
@@ -507,9 +529,9 @@
     var svg = el.querySelector("svg"), line = svg.querySelector("#cl"), tip = el.querySelector(".ctip");
     function move(e) {
       var r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
-      var day = Math.max(0, Math.min(DAYS - 1, Math.round((px - L) / (W - L - R) * DAYS)));
+      var day = Math.max(FROM, Math.min(FROM + DAYS, FROM + Math.round((px - L) / (W - L - R) * DAYS)));
       line.setAttribute("x1", X(day)); line.setAttribute("x2", X(day)); line.style.display = "";
-      tip.innerHTML = "<b>Day " + day + "</b> <span>(about month " + (Math.floor(day / 30.4) + 1) + ")</span>" + series.map(function (s) {
+      tip.innerHTML = (opt.from != null ? "<b>" + new Date(Site.congressStart(opt.cg) + day * 86400000).toLocaleDateString(undefined, {month: "short", day: "numeric", year: "numeric", timeZone: "UTC"}) + "</b>" : "<b>Day " + day + "</b> <span>(about month " + (Math.floor(day / 30.4) + 1) + ")</span>") + series.map(function (s) {
         var past = day > s.c.last + 20 && s.live;
         return '<div><i style="background:' + s.color + '"></i>' + Site.esc(s.label) + ": <b>" + (past ? "—" : Site.countAt(s.c, day)) + "</b></div>";
       }).join("");
