@@ -9,6 +9,7 @@
 <body>
 <div id="nav"></div>
 <p class="small" style="margin-bottom:0"><a id="back" href="members.html">&larr; All members</a></p>
+<img id="photo" class="photo" alt="" style="display:none" referrerpolicy="no-referrer">
 <h1 id="h">Member</h1>
 <p class="sub" id="sub"></p>
 <div class="chips" id="cg"></div>
@@ -58,7 +59,7 @@ function cards(s){
       against=count(s,"YN"),pv=count(s,"yYnN"),yes=count(s,"yYa"),no=count(s,"nNb"),
       mav=(ME.c[CG].maverick||0),rk=function(k){return R?Site.rankText(R,k,ME.id):"\u2014"};
   document.getElementById("cards").innerHTML=[
-    ["Roll calls on the record",elig,"while serving in this Congress"],
+    ["Votes cast",(elig-missed).toLocaleString(),"of "+elig.toLocaleString()+" roll calls while serving in this Congress"],
     ["Missed votes",missed,pctText(missed,elig)+" of roll calls \u00b7 rank "+rk("missed")],
     ["Against own party",against,pv?pctText(against,pv)+" of "+pv+" votes with a party majority \u00b7 rank "+rk("against"):"No party majority to compare"],
     ["Maverick score",pv?mav.toLocaleString():"\u2014",pv?"Rank "+rk("maverick")+" among "+Site.chamberName(CH)+" members":"Not scored (no party majority)"],
@@ -198,6 +199,10 @@ async function loadCongress(){
   VROWS.sort(function(a,b){return(b.v.date||"")<(a.v.date||"")?-1:(b.v.date||"")>(a.v.date||"")?1:(b.v.session-a.v.session)||(b.v.roll-a.v.roll)});
   shown=100;drawVotes();wireDownloads();
   try{LEG=await Site.json("data/legislation/"+encodeURIComponent(ME.id)+".json")}catch(e){LEG=null}
+  (function(){var sl=LEG&&LEG.congresses&&LEG.congresses[CG],L=[],b="data/feeds/members/"+encodeURIComponent(ME.id);
+    if(sl&&sl.sponsored&&sl.sponsored.length)L.push(["New sponsored bills",b+"-sponsored.xml"]);
+    if(sl&&sl.cosponsored&&sl.cosponsored.length)L.push(["New cosponsored bills",b+"-cosponsored.xml"]);
+    Site.rss(document.getElementById("dlrow"),CG,L)})();
   drawBills("sponsored","sl","sh");drawBills("cosponsored","cl","ch");
   (function(){var cs=LEG&&LEG.congresses&&LEG.congresses[CG],k=document.querySelector("#cards .card:last-child");if(!k)return;
     var n=cs?cs.sponsored.filter(function(b){return b&&b.type&&/^\d+$/.test(String(b.number))}).length:null;
@@ -214,6 +219,11 @@ async function loadCongress(){
   catch(e){document.getElementById("sub").textContent="Member data is not available yet ("+e.message+").";return}
   DIR=dir;ME=dir.filter(function(e){return e.id===id})[0];
   if(!ME){document.getElementById("h").textContent="Member not found";return}
+  (function(){var ph=document.getElementById("photo"),id=String(ME.id||""),tries=[];
+    if(/^[A-Z]\d{6}$/.test(id)){tries=["https://bioguide.congress.gov/bioguide/photo/"+id.charAt(0)+"/"+id+".jpg","https://unitedstates.github.io/images/congress/225x275/"+id+".jpg"]}
+    if(!tries.length)return;
+    var i=0;ph.onerror=function(){i++;if(i<tries.length)ph.src=tries[i];else ph.style.display="none"};
+    ph.onload=function(){ph.style.display=""};ph.alt="Photo of "+(ME.first||"")+" "+(ME.last||"");ph.src=tries[0]})();
   var cgs=Object.keys(ME.c).map(Number).sort(function(a,b){return b-a});
   CG=parseInt(q.get("congress"),10);
   if(!ME.c[CG])CG=cgs[0];

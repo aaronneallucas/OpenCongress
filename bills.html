@@ -146,6 +146,7 @@ async function load(){
   TB={};Object.keys(r[3].bills||{}).forEach(function(k){TB[k]=r[3].bills[k].t});
   VIDX=r[4].concat(r[5]);
   document.getElementById("cov").textContent=META?(META.total.toLocaleString()+" bills collected"+(META.expected?" of "+META.expected.toLocaleString()+" introduced so far this Congress":"")+". Last built "+Site.fmtDate(META.updated)+"."):"The bill list has not been built yet. It is created by the next update.";
+  Site.rss(document.getElementById("sub"),CG,[["Newly introduced bills","data/feeds/bills.xml"],["New laws","data/feeds/laws.xml"]]);
   (function(){var intro=META?(META.expected||META.total):null,law=LAWS.length;
     var cd=function(k,v,d){return'<div class="card"><div class="k">'+k+'</div><div class="v">'+v+'</div><div class="d">'+d+"</div></div>"};
     document.getElementById("bstats").innerHTML=cd("Bills introduced",intro!=null?intro.toLocaleString():"\u2014",META&&META.expected?"this Congress, per Congress.gov":"collected so far")+

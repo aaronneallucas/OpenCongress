@@ -21,6 +21,10 @@
 #hits a{display:flex;gap:10px;align-items:center;padding:8px 12px;text-decoration:none;border-bottom:1px solid var(--line)}
 #hits a:last-child{border-bottom:0}#hits a:hover,#hits a.sel{background:#f1f1ee}
 #hits small{margin-left:auto;color:var(--muted)}
+#hits .tag{display:inline-block;min-width:68px;text-align:center;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:3px 8px;border-radius:999px;background:#eceae4;color:#444;flex:none}
+#hits .tag.D{background:#1f4e9c;color:#fff}#hits .tag.R{background:#b21f1f;color:#fff}#hits .tag.I{background:#5b2a86;color:#fff}#hits .tag.bill{background:#14532d;color:#fff}
+#hits a>span:nth-child(2){flex:1;min-width:0}
+.two{align-items:stretch}.two>.card,.two>.panel,.two>div>.card{height:100%;box-sizing:border-box}
 </style>
 </head>
 <body>
@@ -32,7 +36,7 @@
   <h2>Search</h2>
   <div class="finder" style="display:flex;gap:8px;flex-wrap:wrap">
     <select id="sc" aria-label="What to search" style="flex:0 0 auto"><option value="all">Everything</option><option value="member">Members</option><option value="bill">Bill number</option><option value="subject">Subjects</option><option value="committee">Committees</option><option value="nom">Nominations</option><option value="hearing">Next hearings</option></select>
-    <div style="position:relative;flex:1 1 260px"><input id="mq" type="search" placeholder="Member, subject, committee, nomination, or a bill number like H.R. 1" autocomplete="off" aria-label="Search"><div id="hits"></div></div>
+    <div style="position:relative;flex:1 1 260px"><input id="mq" type="search" placeholder="Member, bill number or title, subject, committee, nomination" autocomplete="off" aria-label="Search"><div id="hits"></div></div>
   </div>
   <p class="small" style="margin-bottom:0" id="shelp">Pick a type to narrow the search, or leave it on Everything.
     <a href="members.html">All representatives</a> &middot; <a href="members.html?chamber=senate">All senators</a> &middot; <a href="bills.html">All bills</a></p>
@@ -44,10 +48,10 @@
 <a class="all" href="compare.html" style="display:inline-block;margin:10px 0 0;font-size:14px">Compare Congresses &rarr;</a>
 <div class="panel">
   <h2>Voting relationships</h2>
-  <p class="small" style="margin-top:0">Each dot is a member; members who vote alike sit closer together. Hover to see connections.</p>
+  <p class="small" style="margin-top:0">Each dot is a member; members who vote alike sit closer together. Open the full tool to explore.</p>
   <div class="two">
-    <div><b>House</b><iframe id="rel-house" title="House voting relationships" style="width:100%;height:430px;border:0" loading="lazy"></iframe></div>
-    <div><b>Senate</b><iframe id="rel-senate" title="Senate voting relationships" style="width:100%;height:430px;border:0" loading="lazy"></iframe></div>
+    <div><b>House</b><iframe id="rel-house" title="House voting relationships" style="width:100%;height:430px;border:0;pointer-events:none" tabindex="-1" scrolling="no" loading="lazy"></iframe></div>
+    <div><b>Senate</b><iframe id="rel-senate" title="Senate voting relationships" style="width:100%;height:430px;border:0;pointer-events:none" tabindex="-1" scrolling="no" loading="lazy"></iframe></div>
   </div>
   <a class="all" href="relationships.html" style="display:inline-block;margin-top:8px;font-size:14px">Open the full relationships tool &rarr;</a>
 </div>
@@ -139,20 +143,40 @@ async function dset(k, cg) {
   return (DS[k] = p || []);
 }
 var BT = {"hr": "HR", "h.r.": "HR", "s": "S", "s.": "S", "hres": "HRES", "h.res.": "HRES", "sres": "SRES", "s.res.": "SRES", "hjres": "HJRES", "h.j.res.": "HJRES", "sjres": "SJRES", "s.j.res.": "SJRES", "hconres": "HCONRES", "h.con.res.": "HCONRES", "sconres": "SCONRES", "s.con.res.": "SCONRES"};
+var BILLS = null;
+async function allBills(cg) {
+  if (BILLS) return BILLS;
+  var meta = null;
+  try { meta = await Site.json("data/billlist/" + cg + "/meta.json"); } catch (e) {}
+  var jobs = [];
+  if (meta) Object.keys(meta.chunks || {}).forEach(function (ty) { (meta.chunks[ty] || []).forEach(function (k) { jobs.push(Site.json("data/billlist/" + cg + "/" + ty + "-" + k + ".json").catch(function () { return []; })); }); });
+  BILLS = [].concat.apply([], await Promise.all(jobs));
+  return BILLS;
+}
+var BTYPES = {hr: "HR", s: "S", hres: "HRES", sres: "SRES", hjres: "HJRES", sjres: "SJRES", hconres: "HCONRES", sconres: "SCONRES"};
 function finder(cg) {
   var q = document.getElementById("mq"), hits = document.getElementById("hits"), sc = document.getElementById("sc"), sel = -1, seq = 0;
-  function row(href, tag, text, small) {
-    return '<a href="' + href + '"><span class="badge" style="min-width:64px;text-align:center">' + esc(tag) + "</span><span>" + esc(text) + "</span>" + (small ? "<small>" + esc(small) + "</small>" : "") + "</a>";
+  function row(href, tag, text, small, cls) {
+    return '<a href="' + href + '"><span class="tag ' + (cls || "") + '">' + esc(tag) + "</span><span>" + esc(text) + "</span>" + (small ? "<small>" + esc(small) + "</small>" : "") + "</a>";
   }
   async function render() {
     var my = ++seq, mode = sc.value, raw = q.value.trim(), t = raw.toLowerCase().split(/\s+/).filter(Boolean), out = [];
     function has(s) { s = String(s || "").toLowerCase(); return t.every(function (x) { return s.indexOf(x) > -1; }); }
     if (!t.length && mode !== "hearing") { hits.style.display = "none"; return; }
     if (mode === "all" || mode === "bill") {
-      var m = raw.toLowerCase().match(/^((?:h|s)\.?\s*(?:j\.?\s*|con\.?\s*)?(?:res\.?)?)\s*(\d+)$/);
+      /* "hr 5", "H.R. 5", "s.j.res.12", "HR5" all work */
+      var m = raw.toLowerCase().replace(/[.\s]/g, "").match(/^(hr|s|hres|sres|hjres|sjres|hconres|sconres)(\d+)$/);
       if (m) {
-        var ty = BT[m[1].replace(/\s+/g, "")] || BT[m[1].replace(/[.\s]/g, "")];
-        if (ty) out.push(row("bill.html?congress=" + cg + "&type=" + ty + "&number=" + m[2], "Bill", Site.billLabel(ty + " " + m[2]), Site.ordinal(cg) + " Congress"));
+        var ty = BTYPES[m[1]], rr = null;
+        try { rr = await Site.billRow(cg, ty, m[2]); } catch (e) {}
+        out.push(row("bill.html?congress=" + cg + "&type=" + ty + "&number=" + m[2], "Bill", Site.billLabel(ty + " " + m[2]) + (rr && rr.t ? " — " + Site.clip(rr.t, 90) : ""), Site.ordinal(cg) + " Congress", "bill"));
+      }
+      if (raw.length >= 3 && !m) {
+        var B = await allBills(cg);
+        B.filter(function (b) { return has((b.y + " " + b.n) + " " + (b.t || "")); }).sort(function (a, b) { return String(b.d || "") < String(a.d || "") ? -1 : 1; })
+          .slice(0, mode === "all" ? 4 : 15).forEach(function (b) {
+            out.push(row("bill.html?congress=" + cg + "&type=" + b.y + "&number=" + b.n, "Bill", Site.billLabel(b.y + " " + b.n) + " — " + Site.clip(b.t || "", 90), Site.fmtDate(b.d), "bill"));
+          });
       }
     }
     if (mode === "all" || mode === "member") {
@@ -161,8 +185,8 @@ function finder(cg) {
         var s = e.c && e.c[cg]; if (!s || !(s.eligible > 0)) return false;
         return has(e.first + " " + e.last + " " + s.state + " " + (s.chamber === "senate" ? "senator" : "representative rep"));
       }).slice(0, mode === "all" ? 4 : 12).forEach(function (e) {
-        var s = e.c[cg];
-        out.push(row(Site.memberHref(e.id, cg), s.party || "?", (s.chamber === "senate" ? "Sen. " : "Rep. ") + e.first + " " + e.last, s.state + (s.chamber === "house" && s.district ? "-" + s.district : "")));
+        var s = e.c[cg], p = s.party === "D" || s.party === "R" ? s.party : "I";
+        out.push(row(Site.memberHref(e.id, cg), p, (s.chamber === "senate" ? "Sen. " : "Rep. ") + e.first + " " + e.last, s.state + (s.chamber === "house" && s.district ? "-" + s.district : ""), p));
       });
     }
     if (mode === "all" || mode === "subject") {
