@@ -17,6 +17,27 @@
     var m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d), t = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(d);
     return isNaN(t) ? d : t.toLocaleDateString(undefined, {year: "numeric", month: "short", day: "numeric"});
   };
+  /* A roll call file stores members as [id, vote] (plus a small dict of differences from the Congress roster).
+     Site.vote() loads it and rebuilds the full rows (id, first, last, party, state, district, vote) as j.members. */
+  Site.vote = async function (path) {
+    var j = await Site.json(path);
+    if (!j || j.v !== 2 || !j.m) return j;
+    var rp = path.replace(/\/votes\/[^\/]*$/, "/roster.json"), F = ["first", "last", "party", "state", "district"];
+    Site._ro = Site._ro || {};
+    if (!Site._ro[rp]) Site._ro[rp] = Site.json(rp);
+    var roster = await Site._ro[rp];
+    j = Object.assign({}, j);
+    j.members = j.m.map(function (it) {
+      if (!Array.isArray(it)) return it;
+      var b = roster[it[0]] || [], r = { id: it[0] };
+      F.forEach(function (f, n) { r[f] = b[n] === undefined ? null : b[n]; });
+      if (it[2]) Object.keys(it[2]).forEach(function (f) { r[f] = it[2][f]; });
+      r.vote = it[1];
+      return r;
+    });
+    delete j.m; delete j.v;
+    return j;
+  };
   Site.json = async function (path) {
     var r = await fetch(path, {cache: "no-cache"});
     if (!r.ok) throw new Error("HTTP " + r.status);

@@ -8,7 +8,8 @@ Run it on a schedule. Every run only adds what is new.
 Layout (all under OUT_DIR, default "data"):
   congresses.json                          which Congresses/chambers exist
   house/119/index.json                     list of votes (newest first)
-  house/119/votes/2-327.json               one file per vote (session-roll)
+  house/119/votes/2-327.json               one file per vote (session-roll); members stored as [id, vote]
+  house/119/roster.json                    id -> first, last, party, state, district for that Congress (see load_vote)
   house/119/matrix.json                    every member's vote on every roll call
   senate/119/...                           same for the Senate
   members/directory.json                   every member + per-Congress stats
@@ -230,6 +231,81 @@ def cdir(chamber, cg):
     return os.path.join(OUT, chamber, str(cg))
 
 
+# ---------------------------------------------------------------- slim vote files
+# A vote file stores each member as [id, vote] (plus a small dict of differences when the member's name, party, state or
+# district on that day differs from the roster of the Congress). The roster, data/<chamber>/<congress>/roster.json,
+# holds {id: [first, last, party, state, district]}. Nothing is lost: load_vote() rebuilds the full rows, so the rest of
+# the code (and the pages, through Site.vote) see the same rows as before.
+ROSTER_FIELDS = ("first", "last", "party", "state", "district")
+ROSTERS = {}
+
+
+def roster_path(chamber, cg):
+    return os.path.join(cdir(chamber, cg), "roster.json")
+
+
+def get_roster(chamber, cg):
+    k = (chamber, cg)
+    if k not in ROSTERS:
+        ROSTERS[k] = load_json(roster_path(chamber, cg), {})
+    return ROSTERS[k]
+
+
+def encode_rows(rows, roster):
+    """Returns the compact list; adds members seen for the first time to the roster (returns True in 2nd value then)."""
+    out, grew = [], False
+    for r in rows:
+        mid = r.get("id")
+        if not mid or set(r) - set(ROSTER_FIELDS) - {"id", "vote"}:
+            out.append(r)  # unusual row: kept whole
+            continue
+        base = roster.get(mid)
+        if base is None:
+            base = roster[mid] = [r.get(f) for f in ROSTER_FIELDS]
+            grew = True
+        diff = {f: r.get(f) for f, b in zip(ROSTER_FIELDS, base) if r.get(f) != b}
+        out.append([mid, r.get("vote")] + ([diff] if diff else []))
+    return out, grew
+
+
+def decode_rows(items, roster):
+    rows = []
+    for it in items:
+        if isinstance(it, dict):
+            rows.append(it)
+            continue
+        base = roster.get(it[0]) or [None] * len(ROSTER_FIELDS)
+        r = {"id": it[0]}
+        r.update(zip(ROSTER_FIELDS, base))
+        if len(it) > 2:
+            r.update(it[2])
+        r["vote"] = it[1]
+        rows.append(r)
+    return rows
+
+
+def save_vote(path, d):
+    """Saves a vote file (d has the full 'members' rows) in the slim format."""
+    roster = get_roster(d["chamber"], d["congress"])
+    items, grew = encode_rows(d["members"], roster)
+    if grew:  # the roster goes first, so a vote file never exists without the roster entries it needs
+        save_json(roster_path(d["chamber"], d["congress"]), roster)
+    out = {k: v for k, v in d.items() if k != "members"}
+    out["v"] = 2
+    out["m"] = items
+    save_json(path, out)
+
+
+def load_vote(path):
+    """Loads a vote file in either format; returns the full-row form ('members') or None."""
+    d = load_json(path, None)
+    if d and d.get("v") == 2 and "m" in d:
+        d = dict(d)
+        d["members"] = decode_rows(d.pop("m"), get_roster(d["chamber"], d["congress"]))
+        d.pop("v", None)
+    return d
+
+
 def vote_path(chamber, cg, session, roll):
     return os.path.join(cdir(chamber, cg), "votes", "%d-%d.json" % (session, roll))
 
@@ -388,7 +464,7 @@ def migrate_legacy():
             continue
         d["chamber"] = "house"
         p = vote_path("house", cg, e["session"], e["roll"])
-        save_json(p, d)
+        save_vote(p, d)
         e2 = dict(e)
         e2["chamber"] = "house"
         e2["file"] = web(p)
@@ -444,10 +520,10 @@ def refresh_house_bills(cg, index, budget=40):
             upd["question"] = R["voteQuestion"]
         if R.get("result"):
             upd["result"] = R["result"]
-        d = load_json(e.get("file", ""), None)
+        d = load_vote(e.get("file", ""))
         if d:
             d.update(upd)
-            save_json(e["file"], d)
+            save_vote(e["file"], d)
         e.update(upd)
         fixed += 1
     if fixed:
@@ -498,7 +574,7 @@ def process_house(cg, max_new):
                     "amendment": ((R.get("amendmentType") or "") + " " + str(R.get("amendmentNumber") or "")).strip(),
                     "amendmentAuthor": R.get("amendmentAuthor")}
             p = vote_path("house", cg, ss, roll)
-            save_json(p, dict(meta, members=rows))
+            save_vote(p, dict(meta, members=rows))
             yes = sum(vkind(r["vote"]) == "Y" for r in rows)
             no = sum(vkind(r["vote"]) == "N" for r in rows)
             index.append(dict(meta, yes=yes, no=no, **tally(rows), file=web(p)))
@@ -507,7 +583,7 @@ def process_house(cg, max_new):
             log("saved", web(p))
     for e in index:  # fill in party counts for votes saved by an older version
         if "dY" not in e:
-            d = load_json(e.get("file", ""), None)
+            d = load_vote(e.get("file", ""))
             if d:
                 e.update(tally(d["members"]))
     if index:
@@ -642,7 +718,7 @@ def process_senate(cg, max_new):
             for r in rows:
                 r["id"] = senator_id(members, r["state"], r["first"], r["last"])
             p = vote_path("senate", cg, ss, meta["roll"])
-            save_json(p, dict(meta, members=rows))
+            save_vote(p, dict(meta, members=rows))
             yes = sum(vkind(r["vote"]) == "Y" for r in rows)
             no = sum(vkind(r["vote"]) == "N" for r in rows)
             index.append(dict(meta, yes=yes, no=no, **tally(rows), file=web(p)))
@@ -727,7 +803,7 @@ def update_matrix(chamber, cg, dirmap):
     new = sorted((e for e in index if (e["session"], e["roll"]) not in done),
                  key=lambda e: (e["session"], e["roll"]))
     for e in new:
-        d = load_json(vote_path(chamber, cg, e["session"], e["roll"]), None)
+        d = load_vote(vote_path(chamber, cg, e["session"], e["roll"]))
         if not d:
             continue
         rows = d["members"]

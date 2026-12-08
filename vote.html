@@ -458,7 +458,7 @@ async function go(){
   od.style.display=i<INDEX.length-1?"":"none";if(i<INDEX.length-1)od.href=Site.voteHref(CH,CG,INDEX[i+1].session,INDEX[i+1].roll);
   try{
     stat("Loading…");
-    var j=await Site.json(INDEX[i].file);
+    var j=await Site.vote(INDEX[i].file);
     load(j);showLinks(j);stat("");youBox(k);
     Site.bills(j.congress||k.cg).then(function(T){var c=Site.context(j,T);var el=document.getElementById("ctx");el.textContent=c;el.style.display=c?"":"none"});
   }catch(e){stat("Could not load that vote ("+e.message+")")}}
