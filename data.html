@@ -46,6 +46,7 @@
 <div class="panel"><h2>Bills, nominations and hearings</h2>
   <div class="tblwrap"><table class="tbl"><thead><tr><th>Congress</th><th>Bills collected</th><th>Summaries</th><th>Nominations</th><th>Meetings and hearings</th><th>Downloads</th></tr></thead><tbody id="more"></tbody></table></div>
   <p class="small">Bills are gathered from members’ sponsored and cosponsored lists, so “collected” can be below the Congress’s real total while it is being backfilled. Sponsors and cosponsors (with dates), laws and committee meetings fill in over several updates. A finished Congress shows <b>final</b> once its data can no longer change.</p>
+  <p class="small">Roll call files (<code>data/&lt;house|senate&gt;/&lt;congress&gt;/votes/*.json</code>) list members as <code>[member id, vote]</code>, with a third item only when that member’s name, party, state or district on that day differs from the Congress’s <code>roster.json</code> (<code>{id: [first, last, party, state, district]}</code>). Combine the two to get the full row.</p>
   <p class="small">Per member files: <code>data/legislation/&lt;member id&gt;.json</code>. Member contact details: <a href="data/members/contact.json">contact.json</a>. Member list: <a href="data/members/directory.json">directory.json</a>.</p>
 </div>
 
