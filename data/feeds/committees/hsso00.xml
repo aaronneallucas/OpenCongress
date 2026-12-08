@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+<title>Open Congress: House Ethics meetings</title><link>https://aaronneallucas.github.io/OpenCongress/committee.html?congress=119&amp;code=hsso00</link><description>Hearings, markups and meetings of the House Ethics.</description><language>en-us</language>
+<atom:link href="https://aaronneallucas.github.io/OpenCongress/data/feeds/committees/hsso00.xml" rel="self" type="application/rss+xml"/>
+<item><title>House Ethics: Committee on Ethics Meeting</title><link>https://aaronneallucas.github.io/OpenCongress/hearing.html?congress=119&amp;id=119611</link><guid isPermaLink="false">meeting-119-119611</guid><pubDate>Thu, 19 Nov 2026 19:30:00 +0000</pubDate><description>Meeting on 2026-11-19 at 1015, Longworth House Office Building.</description></item>
+<item><title>House Ethics: Ethics Committee Sanctions Hearing</title><link>https://aaronneallucas.github.io/OpenCongress/hearing.html?congress=119&amp;id=119173</link><guid isPermaLink="false">meeting-119-119173</guid><pubDate>Tue, 21 Apr 2026 18:00:00 +0000</pubDate><description>Hearing on 2026-04-21 at 1310, Longworth House Office Building.</description></item>
+<item><title>House Ethics: Adjudicatory Subcommittee Hearing</title><link>https://aaronneallucas.github.io/OpenCongress/hearing.html?congress=119&amp;id=119121</link><guid isPermaLink="false">meeting-119-119121</guid><pubDate>Thu, 26 Mar 2026 18:00:00 +0000</pubDate><description>Hearing on 2026-03-26 at 1310, Longworth House Office Building.</description></item>
+</channel></rss>
