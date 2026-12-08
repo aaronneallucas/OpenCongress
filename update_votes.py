@@ -311,6 +311,30 @@ def fetch_members(cg):
     return out
 
 
+def update_photos(cgs):
+    """Official portraits from Congress.gov (depiction.imageUrl), saved to members/photos.json as {bioguide: url}.
+    Congress.gov keeps these up to date (new members and replaced portraits get a new URL), so the newest Congress is
+    re-read on every run (about 3 requests); older Congresses are read only until each has been fetched once."""
+    path = os.path.join(OUT, "members", "photos.json")
+    store = load_json(path, {"v": 1, "done": [], "p": {}})
+    newest = max(cgs)
+    for cg in sorted(cgs):
+        if cg != newest and cg in store.get("done", []):
+            continue
+        items, _ = paged("/member/congress/" + str(cg), lambda j: find_list(j, "members"),
+                         lambda m: m.get("bioguideId"), max_pages=10)
+        n = 0
+        for m in items:
+            u = ((m.get("depiction") or {}).get("imageUrl") or "").strip()
+            if m.get("bioguideId") and u.startswith("https://"):
+                store["p"][m["bioguideId"]] = u
+                n += 1
+        if cg not in store["done"] and items:
+            store["done"].append(cg)
+        log("Photos: Congress %d, %d portraits" % (cg, n))
+    save_json(path, store)
+
+
 def get_members(cg, force=False):
     if cg in MEMBERS and not force:
         return MEMBERS[cg]
@@ -2212,6 +2236,10 @@ def main():
     apply_counts(dirmap, keep)
     save_json(dpath, sorted(dirmap.values(), key=lambda e: ((e.get("last") or "").lower(), (e.get("first") or "").lower())))
     write_status(cgs)
+    try:
+        update_photos(cgs)
+    except Exception as e:
+        log("Photos skipped: %s" % e)
     try:
         write_stats()
     except Exception as e:

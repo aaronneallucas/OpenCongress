@@ -219,11 +219,14 @@ async function loadCongress(){
   catch(e){document.getElementById("sub").textContent="Member data is not available yet ("+e.message+").";return}
   DIR=dir;ME=dir.filter(function(e){return e.id===id})[0];
   if(!ME){document.getElementById("h").textContent="Member not found";return}
-  (function(){var ph=document.getElementById("photo"),id=String(ME.id||""),tries=[];
-    if(/^[A-Z]\d{6}$/.test(id)){tries=["https://bioguide.congress.gov/bioguide/photo/"+id.charAt(0)+"/"+id+".jpg","https://unitedstates.github.io/images/congress/225x275/"+id+".jpg"]}
-    if(!tries.length)return;
-    var i=0;ph.onerror=function(){i++;if(i<tries.length)ph.src=tries[i];else ph.style.display="none"};
-    ph.onload=function(){ph.style.display=""};ph.alt="Photo of "+(ME.first||"")+" "+(ME.last||"");ph.src=tries[0]})();
+  (function(){var ph=document.getElementById("photo"),id=String(ME.id||"");
+    if(!/^[A-Z]\d{6}$/.test(id))return;
+    /* Newest official portrait from Congress.gov (data/members/photos.json); the Bioguide copy is only a fallback because it is often much older. */
+    fetch("data/members/photos.json").then(function(r){return r.ok?r.json():{}}).catch(function(){return{}}).then(function(st){
+      var tries=[];if(st&&st.p&&st.p[id])tries.push(st.p[id]);
+      tries.push("https://bioguide.congress.gov/bioguide/photo/"+id.charAt(0)+"/"+id+".jpg","https://unitedstates.github.io/images/congress/225x275/"+id+".jpg");
+      var i=0;ph.onerror=function(){i++;if(i<tries.length)ph.src=tries[i];else ph.style.display="none"};
+      ph.onload=function(){ph.style.display=""};ph.alt="Photo of "+(ME.first||"")+" "+(ME.last||"");ph.title="Official portrait via Congress.gov";ph.src=tries[0]})})();
   var cgs=Object.keys(ME.c).map(Number).sort(function(a,b){return b-a});
   CG=parseInt(q.get("congress"),10);
   if(!ME.c[CG])CG=cgs[0];
