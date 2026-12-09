@@ -242,7 +242,7 @@
       return '<div class="tab dd' + (active === name ? " on" : "") + '"><button type="button" aria-haspopup="true" aria-expanded="false">' +
         text + " ▾</button>" + menu(page, label) + "</div>";
     }
-    host.innerHTML = '<nav class="topnav"><a class="brand" href="index.html">Open Congress</a>' +
+    host.innerHTML = '<nav class="topnav"><a class="brand" href="index.html">Open Congress</a><button type="button" class="navtoggle" aria-expanded="false" aria-label="Menu">☰ Menu</button>' +
       tab("votes", "Votes", "votes.html", "votes") + tab("members", "Members", "members.html", "members") +
       '<div class="tab' + (active === "bills" ? " on" : "") + '"><button type="button" data-href="bills.html">Bills</button></div>' +
       '<div class="tab' + (active === "committees" ? " on" : "") + '"><button type="button" data-href="committees.html">Committees</button></div>' +
@@ -254,6 +254,8 @@
       '<div class="tab' + (active === "you" ? " on" : "") + '"><button type="button" data-href="you.html">Rep. You</button></div>' +
       '<div class="tab' + (active === "projects" ? " on" : "") + '"><button type="button" data-href="projects.html">Projects</button></div></nav>';
     host.querySelectorAll("[data-href]").forEach(function (b) { b.addEventListener("click", function () { location.href = b.dataset.href; }); });
+    var navEl = host.querySelector(".topnav"), tg = host.querySelector(".navtoggle");
+    tg.addEventListener("click", function () { var on = navEl.classList.toggle("show"); tg.setAttribute("aria-expanded", on ? "true" : "false"); });
     var tabs = host.querySelectorAll(".dd");
     function closeAll() {
       tabs.forEach(function (t) { t.classList.remove("open"); t.firstChild.setAttribute("aria-expanded", "false"); });
@@ -627,3 +629,8 @@
 
   window.Site = Site;
 })();
+
+/* Installable app: register the service worker (see sw.js). Needs https or localhost; harmless elsewhere. */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+}

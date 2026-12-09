@@ -3,11 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f4e9c">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Open Congress">
 <title>Open Congress</title>
 <link rel="stylesheet" href="site.css">
 <style>
-.home{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
-@media (max-width:760px){.home{grid-template-columns:1fr}}
+.home{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}.home>*{min-width:0}
+@media (max-width:760px){.home{grid-template-columns:minmax(0,1fr)}}
 .hc{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:#fff}
 .hc h2{margin:0 0 2px;font-size:15px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .hc .vt{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 2px;font-size:20px;font-weight:700}

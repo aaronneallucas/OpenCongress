@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f4e9c">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Open Congress">
 <title>Voting Relationships</title>
 <link rel="stylesheet" href="site.css">
 <style>
@@ -15,7 +21,7 @@
 #mtip b{font-size:15px;display:block}
 .dot{cursor:pointer}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:8px 0}
-@media (max-width:640px){.pair{grid-template-columns:1fr}}
+@media (max-width:640px){.pair{grid-template-columns:minmax(0,1fr)}}
 .big{font-size:34px;font-weight:800;line-height:1.1}
 .res{margin:10px 0 0}
 .embed #nav,.embed h1,.embed .sub,.embed .sitefoot,.embed .foot,.embed .small.back,.embed .ctl,.embed .panel h2,.embed #mnote,.embed #eleg{display:none}.embed .panel{border:0;padding:0;margin:0}.embed body{padding-top:6px}

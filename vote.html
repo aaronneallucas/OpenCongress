@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f4e9c">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Open Congress">
 <title>Vote Map</title>
 <link rel="stylesheet" href="site.css">
 <style>
@@ -32,7 +38,7 @@ h1 .pill{font-size:15px;vertical-align:middle;margin-left:8px}
 #q{flex:1 1 280px;max-width:420px;width:auto}
 .filters{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px;align-items:center}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;align-items:start}
-@media (max-width:700px){.cols{grid-template-columns:1fr}}
+@media (max-width:700px){.cols{grid-template-columns:minmax(0,1fr)}}
 .list{overflow-y:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
 .list.big{max-height:380px}.list.p{max-height:110px}.list.nv{max-height:230px}
 .list div{display:flex;gap:8px;align-items:center;padding:4px 10px;border-bottom:1px solid var(--line);font-size:14px}
@@ -175,6 +181,12 @@ function candBar(){
     '<div class="tbar">'+G.g.map(function(g){return g.segs.map(function(sg){return'<i style="width:'+(sg[0]/G.tot*100)+'%;background:'+sg[1]+'"></i>'}).join("")}).join("")+'</div></div>';}
 function where(id,x){return CH==="senate"?id.split("-")[0]:(x&&x.guess?id.split("-")[0]+" (unknown)":id)}
 
+/* Phones: scale the whole map down to fit the screen width (pinch to zoom in); tap a box for its popup. */
+function fitMap(){
+  var m=document.getElementById("map"),w=m.parentNode;m.style.transform="";w.style.height="";w.style.overflow="";
+  var avail=w.clientWidth,need=m.scrollWidth;
+  if(need>avail+1){var k=avail/need;m.style.transformOrigin="0 0";m.style.transform="scale("+k+")";w.style.height=Math.ceil(m.offsetHeight*k+10)+"px";w.style.overflow="hidden"}}
+window.addEventListener("resize",function(){fitMap()});
 function build(){
   document.documentElement.style.setProperty("--b",B+"px");
   var m=document.getElementById("map");m.innerHTML="";
@@ -195,7 +207,7 @@ function build(){
   [["ALL","All"],["D","Democratic"],["R","Republican"],["I","Independent"]].forEach(function(p){
     var b=document.createElement("button");b.textContent=p[1];b.dataset.p=p[0];
     b.onclick=function(){pf=p[0];lists()};f.appendChild(b);});
-  render();}
+  render();fitMap();}
 
 function render(){
   setCands();
@@ -253,6 +265,7 @@ mp.addEventListener("mouseout",function(e){if(isD(e))tip.style.display="none"});
 mp.addEventListener("focusin",function(e){if(isD(e))show(e.target)});
 mp.addEventListener("focusout",function(){tip.style.display="none"});
 mp.addEventListener("click",function(e){if(isD(e))show(e.target)});
+document.addEventListener("click",function(e){if(!isD(e)&&!tip.contains(e.target))tip.style.display="none"});
 document.getElementById("q").addEventListener("input",lists);
 
 function did(st,d){if(!d)d=1;return st+"-"+(d<10?"0":"")+d}
