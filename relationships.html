@@ -82,7 +82,7 @@ function pca(ids){
   return comps.map(function(v){return mulX(v)});
 }
 
-var W=900,H=520,PAD=30,MODE="axes",MAPIDS=[],EDGES=[],AGM=null,IX={},HOVER=null,SEARCH=null,OFF=null,EKEY="";
+var W=900,H=520,PAD=30,MODE="agree",MAPIDS=[],EDGES=[],AGM=null,IX={},HOVER=null,SEARCH=null,OFF=null,EKEY="";
 var ECOL={Y:["#111","You to anyone"],DD:["#1f4e9c","Democrat to Democrat"],RR:["#b21f1f","Republican to Republican"],DR:["#8a8a8a","Democrat to Republican"],I:["#5b2a86","Independent to anyone"]};
 function eclass(a,b){var x=pcode(BYID[a].c[CG].party),y=pcode(BYID[b].c[CG].party);
   if(x==="Y"||y==="Y")return"Y";if(x==="I"||y==="I")return"I";if(x==="D"&&y==="D")return"DD";if(x==="R"&&y==="R")return"RR";return"DR"}
@@ -122,7 +122,47 @@ function axesLayout(ids){
     ix.forEach(function(i){arr[i]=lo+span*(0.3*(arr[i]-lo)/span+0.7*rank[i])})})});
   return {x:u.map(function(a){return PAD+a*(W-2*PAD)}),y:v.map(function(a){return H-PAD-a*(H-2*PAD)})};
 }
-/* ---- layout 2: network. Each member is pulled toward the colleagues they vote most like and pushed away from everyone ---- */
+/* ---- layout 3 (default): distance = how differently two members voted ----
+   Every pair of members has an agreement percentage (AGM). The map places the dots so that the distance between any two
+   is as close as possible to their disagreement (100 - agreement), using stress majorization (SMACOF) started from the two
+   strongest voting patterns. Nothing pushes a member away from colleagues they vote like, and dots are not spread by rank.
+   Only dots that would sit on top of each other are nudged apart afterwards (see declump). */
+function agreeLayout(ids){
+  var a=axesLayout(ids),n=ids.length,X=a.x.slice(),Y=a.y.slice(),i,j,it;
+  var S=0.8*W,D=new Float32Array(n*n),Wt=new Float32Array(n*n);
+  for(i=0;i<n;i++)for(j=0;j<n;j++){
+    if(i===j)continue;var p=AGM[i*n+j];
+    if(p!==p){D[i*n+j]=0;Wt[i*n+j]=0;continue}      /* too few shared votes: no pull either way */
+    var d=Math.max(0.02,(100-p)/100);D[i*n+j]=d*S;Wt[i*n+j]=1/(d*d)}
+  var wsum=new Float64Array(n);for(i=0;i<n;i++){var t=0;for(j=0;j<n;j++)t+=Wt[i*n+j];wsum[i]=t||1}
+  var NX=new Float64Array(n),NY=new Float64Array(n);
+  for(it=0;it<120;it++){
+    for(i=0;i<n;i++){
+      var sx=0,sy=0;
+      for(j=0;j<n;j++){var w=Wt[i*n+j];if(!w)continue;
+        var dx=X[i]-X[j],dy=Y[i]-Y[j],dist=Math.sqrt(dx*dx+dy*dy)||0.01,k=D[i*n+j]/dist;
+        sx+=w*(X[j]+dx*k);sy+=w*(Y[j]+dy*k)}
+      NX[i]=sx/wsum[i];NY[i]=sy/wsum[i]}
+    for(i=0;i<n;i++){X[i]=NX[i];Y[i]=NY[i]}
+  }
+  /* fit the frame with one scale for both directions, so distances stay true to each other */
+  var mnx=Math.min.apply(null,X),mxx=Math.max.apply(null,X),mny=Math.min.apply(null,Y),mxy=Math.max.apply(null,Y);
+  var M=PAD+Math.min(110,Math.sqrt(n)*5);   /* room for the clusters to spread when overlapping dots are nudged apart */
+  var k2=Math.min((W-2*M)/((mxx-mnx)||1),(H-2*M)/((mxy-mny)||1)),ox=(W-k2*(mxx-mnx))/2,oy=(H-k2*(mxy-mny))/2;
+  for(i=0;i<n;i++){X[i]=ox+(X[i]-mnx)*k2;Y[i]=oy+(Y[i]-mny)*k2}
+  return {x:X,y:Y};
+}
+/* connections: how many colleagues a member voted the same way with at least this often (the slider, but never below 80%) */
+function connThreshold(){return Math.max(80,parseInt(document.getElementById("emin").value,10)||0)}
+function degrees(thr){
+  var n=MAPIDS.length,deg=new Array(n),i,j;
+  for(i=0;i<n;i++){var c=0;for(j=0;j<n;j++){if(j===i)continue;var p=AGM[i*n+j];if(p===p&&p>=thr)c++}deg[i]=c}
+  return deg}
+function dotRadii(base){
+  var deg=degrees(connThreshold()),mx=Math.max.apply(null,deg)||1;
+  return deg.map(function(d,i){return MAPIDS[i]==="YOU"?base+3.5:base*(0.6+0.8*Math.sqrt(d/mx))})}
+
+/* ---- layout 2 (kept, not used): network. Each member is pulled toward the colleagues they vote most like and pushed away from everyone ---- */
 function networkLayout(ids){
   var a=axesLayout(ids),X=a.x.slice(),Y=a.y.slice(),n=ids.length,i,j,links=[];
   for(i=0;i<n;i++){
@@ -150,18 +190,24 @@ function networkLayout(ids){
   return {x:X,y:Y};
 }
 /* nudge overlapping dots apart so none sit on top of each other */
-function declump(X,Y,r){
-  var n=X.length,min=2*r+1.5,i,j;
+function declump(X,Y,rad){
+  var n=X.length,i,j;
   for(var it=0;it<40;it++){
     var moved=0;
     for(i=0;i<n;i++)for(j=i+1;j<n;j++){
-      var dx=X[j]-X[i],dy=Y[j]-Y[i],d2=dx*dx+dy*dy;
+      var dx=X[j]-X[i],dy=Y[j]-Y[i],d2=dx*dx+dy*dy,min=rad[i]+rad[j]+1.5;
       if(d2<min*min){var d=Math.sqrt(d2);if(d<0.01){dx=Math.cos(i*2.4);dy=Math.sin(i*2.4);d=1}
         var push=(min-d)/2/d;X[i]-=dx*push;Y[i]-=dy*push;X[j]+=dx*push;Y[j]+=dy*push;moved++}}
     for(i=0;i<n;i++){X[i]=Math.max(PAD,Math.min(W-PAD,X[i]));Y[i]=Math.max(PAD,Math.min(H-PAD,Y[i]))}
     if(!moved)break}
 }
 
+function resizeDots(){          /* dot size follows the connection threshold; positions stay put */
+  var svg=document.querySelector("#map svg");if(!svg||!MAPIDS.length)return;
+  var RAD=dotRadii(CH==="senate"?6:4.5);
+  svg.querySelectorAll(".dot").forEach(function(d){var i=IX[d.dataset.id];if(i!==undefined)d.setAttribute("r",RAD[i].toFixed(2))});
+  var t=document.getElementById("mnote").textContent.replace(/at least \d+% of the time/,"at least "+connThreshold()+"% of the time");
+  document.getElementById("mnote").textContent=t}
 function drawMap(){
   var el=document.getElementById("map");
   var need=0;LIST.forEach(function(e){if(e.id!=="YOU")need=Math.max(need,Site.castCount(MX.members[e.id]||""))});
@@ -170,13 +216,15 @@ function drawMap(){
   if(ids.length<5){el.innerHTML='<p class="small">Not enough votes saved yet to draw a map.</p>';return}
   HOVER=null;MAPIDS=ids;IX={};ids.forEach(function(id,i){IX[id]=i});
   computeEdges();
-  var L=MODE==="axes"?axesLayout(ids):networkLayout(ids),R=CH==="senate"?6:4.5;
-  declump(L.x,L.y,R);
+  var L=MODE==="axes"?axesLayout(ids):MODE==="network"?networkLayout(ids):agreeLayout(ids),R=CH==="senate"?6:4.5;
+  var RAD=dotRadii(R);
+  declump(L.x,L.y,RAD);
   POS={};var party={D:[],R:[],I:[],Y:[]};
   ids.forEach(function(id,i){POS[id]=[L.x[i],L.y[i]];party[pcode(BYID[id].c[CG].party)].push(id)});
+  var RBASE=R;
   var dots="";
   ["D","I","R","Y"].forEach(function(p){party[p].forEach(function(id){
-    dots+='<circle class="dot" data-id="'+esc(id)+'" cx="'+POS[id][0].toFixed(1)+'" cy="'+POS[id][1].toFixed(1)+'" r="'+(p==="Y"?R+3.5:R)+'" fill="'+PCOL[p]+'" stroke="'+(p==="Y"?"#f2b300":"#fff")+'" stroke-width="'+(p==="Y"?2.5:1.2)+'"/>'})});
+    dots+='<circle class="dot" data-id="'+esc(id)+'" cx="'+POS[id][0].toFixed(1)+'" cy="'+POS[id][1].toFixed(1)+'" r="'+RAD[IX[id]].toFixed(2)+'" fill="'+PCOL[p]+'" stroke="'+(p==="Y"?"#f2b300":"#fff")+'" stroke-width="'+(p==="Y"?2.5:1.2)+'"/>'})});
   var g=dots;
   if(MODE==="axes")g+='<text x="'+PAD+'" y="'+(H-6)+'" font-size="12" fill="#6b6b66">← votes more with the Democratic majority</text>'+
      '<text x="'+(W-PAD)+'" y="'+(H-6)+'" font-size="12" fill="#6b6b66" text-anchor="end">votes more with the Republican majority →</text>';
@@ -185,7 +233,7 @@ function drawMap(){
     return'<span><i class="sw" style="background:'+PCOL[p]+'"></i>'+PN[p]+" ("+party[p].length+")</span>"}).join("");
   document.getElementById("mnote").textContent=(MODE==="axes"
     ?"Each dot is a member. Positions come from the two strongest patterns in how members voted; the horizontal axis mostly separates the parties and the vertical axis shows the next biggest pattern. Within each party the dots are spread out so they do not pile up, so distances are not to scale."
-    :"Each dot is a member. Members are pulled toward the colleagues they vote most like and pushed away from everyone else, so dots that are closer together generally voted more alike. Directions and exact distances have no meaning, and the picture is only a summary of the votes.")+
+    :"Each dot is a member, and the distance between two dots reflects how often those two members voted the same way: the closer, the more alike. The layout is built from every pair's percentage of agreement; nothing pushes members away from colleagues they vote with, and dots are only nudged apart where they would overlap. Directions have no meaning. Dot size shows connections: the number of colleagues a member voted the same way with at least "+connThreshold()+"% of the time (this follows the Minimum agreement slider, never below 80%).")+
     " Hover a member to light up all of their connections." + (skipped?" "+skipped+" member(s) who cast too few Yea/Nay votes are left off.":"")+(YOUMAP&&CG===LATEST?(YOUN>=10?" The black dot with the gold ring is you (Rep. You), placed from your picks.":" Rep. You is on but needs at least 10 Yes/No picks in the "+(CH==="house"?"House":"Senate")+" to appear (you have "+YOUN+"). Mark votes on the Rep. You page."):"");
   var svg=el.querySelector("svg"),tip=document.getElementById("mtip"),wrap=document.getElementById("mapwrap");
   svg.addEventListener("mousemove",function(e){
@@ -295,7 +343,7 @@ function comparePair(){
 document.getElementById("pa").oninput=comparePair;document.getElementById("pb").oninput=comparePair;
 document.getElementById("mq").oninput=highlight;
 document.getElementById("econ").onchange=drawEdges;
-document.getElementById("emin").oninput=drawEdges;
+document.getElementById("emin").oninput=function(){resizeDots();drawEdges()};
 
 async function load(){
   document.getElementById("pres").innerHTML='<span class="small">Loading…</span>';
