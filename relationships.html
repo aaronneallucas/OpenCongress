@@ -205,7 +205,7 @@ function declump(X,Y,rad){
 
 function resizeDots(){          /* dot size follows the connection threshold; positions stay put */
   var svg=document.querySelector("#map svg");if(!svg||!MAPIDS.length)return;
-  var RAD=dotRadii(CH==="senate"?6:4.5);
+  var RAD=dotRadii(CH==="senate"?6:3);
   svg.querySelectorAll(".dot").forEach(function(d){var i=IX[d.dataset.id];if(i!==undefined)d.setAttribute("r",RAD[i].toFixed(2))});
   var t=document.getElementById("mnote").textContent.replace(/at least \d+% of the time/,"at least "+connThreshold()+"% of the time");
   document.getElementById("mnote").textContent=t}
@@ -217,7 +217,7 @@ function drawMap(){
   if(ids.length<5){el.innerHTML='<p class="small">Not enough votes saved yet to draw a map.</p>';return}
   HOVER=null;MAPIDS=ids;IX={};ids.forEach(function(id,i){IX[id]=i});
   computeEdges();
-  var L=MODE==="axes"?axesLayout(ids):MODE==="network"?networkLayout(ids):agreeLayout(ids),R=CH==="senate"?6:4.5;
+  var L=MODE==="axes"?axesLayout(ids):MODE==="network"?networkLayout(ids):agreeLayout(ids),R=CH==="senate"?6:3;
   var RAD=dotRadii(R);
   declump(L.x,L.y,RAD);
   POS={};var party={D:[],R:[],I:[],Y:[]};
@@ -225,7 +225,7 @@ function drawMap(){
   var RBASE=R;
   var dots="";
   ["D","I","R","Y"].forEach(function(p){party[p].forEach(function(id){
-    dots+='<circle class="dot" data-id="'+esc(id)+'" cx="'+POS[id][0].toFixed(1)+'" cy="'+POS[id][1].toFixed(1)+'" r="'+RAD[IX[id]].toFixed(2)+'" fill="'+PCOL[p]+'" stroke="'+(p==="Y"?"#f2b300":"#fff")+'" stroke-width="'+(p==="Y"?2.5:1.2)+'"/>'})});
+    dots+='<circle class="dot" data-id="'+esc(id)+'" cx="'+POS[id][0].toFixed(1)+'" cy="'+POS[id][1].toFixed(1)+'" r="'+RAD[IX[id]].toFixed(2)+'" fill="'+PCOL[p]+'" stroke="'+(p==="Y"?"#f2b300":"#fff")+'" stroke-width="'+(p==="Y"?2.5:(CH==="house"?0.7:1.2))+'"/>'})});
   var g=dots;
   if(MODE==="axes")g+='<text x="'+PAD+'" y="'+(H-6)+'" font-size="12" fill="#6b6b66">← votes more with the Democratic majority</text>'+
      '<text x="'+(W-PAD)+'" y="'+(H-6)+'" font-size="12" fill="#6b6b66" text-anchor="end">votes more with the Republican majority →</text>';
@@ -303,7 +303,7 @@ function applyDots(){
     var id=d.dataset.id,o=(SEARCH&&!SEARCH[id])?0.12:1;
     if(HOVER&&id!==HOVER){var p=AGM[IX[HOVER]*n+IX[id]];p=(p===p)?p/100:0;o*=0.1+0.9*p*p}
     d.setAttribute("fill-opacity",o);d.setAttribute("stroke-opacity",Math.max(o,0.15));
-    d.setAttribute("stroke",id===HOVER?"#222":id==="YOU"?"#f2b300":"#fff");d.setAttribute("stroke-width",id===HOVER?2:id==="YOU"?2.5:1.2)});
+    d.setAttribute("stroke",id===HOVER?"#222":id==="YOU"?"#f2b300":"#fff");d.setAttribute("stroke-width",id===HOVER?2:id==="YOU"?2.5:(CH==="house"?0.7:1.2))});
 }
 function highlight(){
   var q=document.getElementById("mq").value.toLowerCase().split(/\s+/).filter(Boolean),svg=document.querySelector("#map svg");
