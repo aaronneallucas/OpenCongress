@@ -151,11 +151,14 @@
         CL = list; clFail = 0; draw();
       } catch (e) { clFail = Date.now() + 300000; }   /* try again in 5 minutes; the banner works without it */
     }
+    var CLOPEN = false;
+    box.addEventListener("toggle", function (e) { if (e.target && e.target.id === "clfull") CLOPEN = e.target.open; }, true);
     function clerkHTML(n) {
       if (!CL || !CL.length) return "";
       var rows = CL.slice(0, n).map(function (a, i) { return '<div class="lx' + (i ? "" : " cur") + '"><b>' + esc(a.time) + " ET</b> \u2014 " + a.html + "</div>"; }).join("");
       return '<div class="lx more"><b>Now on the House floor</b> <span class="small">(House Clerk, latest action)</span>' + rows +
-        '<div class="small"><a href="https://clerk.house.gov/floor/' + clerkDay() + '" target="_blank" rel="noopener">Full floor summary</a></div></div>';
+        (CL.length > n ? '<details id="clfull"' + (CLOPEN ? " open" : "") + '><summary>Full floor summary for today (' + CL.length + ' actions)</summary><div class="clall">' +
+          CL.map(function (a) { return '<div class="lx"><b>' + esc(a.time) + " ET</b> \u2014 " + a.html + "</div>"; }).join("") + "</div></details>" : "") + "</div>";
     }
     function clerkNow() {   /* the bill the House is working on now: the newest of the last few actions that names one */
       if (!CL) return "";
@@ -184,7 +187,7 @@
       box.innerHTML = head("House floor", (inSession ? " · In session" : "") + (fl.voting_day ? " · Voting day" : ""), inSession ? "on" : false) +
         (status ? '<div class="lt">' + esc(status) + (cn ? " \u00b7 considering " + esc(cn) : "") + "</div>" : "") + (inSession ? clerkHTML(1) : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
         (inSession ? '<div class="lp"><a href="' + esc(f.floor_video && /^https?:/.test(f.floor_video.url || "") ? f.floor_video.url : "https://live.house.gov") + '" target="_blank" rel="noopener">Watch the House floor live</a>' +
-          (CL && CL.length ? "" : '<a href="https://clerk.house.gov/floor/' + clerkDay() + '" target="_blank" rel="noopener">Today\u2019s floor summary (House Clerk)</a>') + "</div>" : "") +
+          "</div>" : "") +
         dbg + attrib();
       box.style.display = "";
     }
