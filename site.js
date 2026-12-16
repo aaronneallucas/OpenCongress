@@ -154,7 +154,7 @@
     function clerkHTML(n) {
       if (!CL || !CL.length) return "";
       var rows = CL.slice(0, n).map(function (a, i) { return '<div class="lx' + (i ? "" : " cur") + '"><b>' + esc(a.time) + " ET</b> \u2014 " + a.html + "</div>"; }).join("");
-      return '<div class="lx more"><b>Latest on the House floor</b> <span class="small">(House Clerk, newest first)</span>' + rows +
+      return '<div class="lx more"><b>Now on the House floor</b> <span class="small">(House Clerk, latest action)</span>' + rows +
         '<div class="small"><a href="https://clerk.house.gov/floor/' + clerkDay() + '" target="_blank" rel="noopener">Full floor summary</a></div></div>';
     }
     function clerkNow() {   /* the bill the House is working on now: the newest of the last few actions that names one */
@@ -182,7 +182,7 @@
       }
       var cn = inSession ? clerkNow() : "";
       box.innerHTML = head("House floor", (inSession ? " · In session" : "") + (fl.voting_day ? " · Voting day" : ""), inSession ? "on" : false) +
-        (status ? '<div class="lt">' + esc(status) + (cn ? " \u00b7 considering " + esc(cn) : "") + "</div>" : "") + (inSession ? clerkHTML(6) : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
+        (status ? '<div class="lt">' + esc(status) + (cn ? " \u00b7 considering " + esc(cn) : "") + "</div>" : "") + (inSession ? clerkHTML(1) : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
         (inSession ? '<div class="lp"><a href="' + esc(f.floor_video && /^https?:/.test(f.floor_video.url || "") ? f.floor_video.url : "https://live.house.gov") + '" target="_blank" rel="noopener">Watch the House floor live</a>' +
           (CL && CL.length ? "" : '<a href="https://clerk.house.gov/floor/' + clerkDay() + '" target="_blank" rel="noopener">Today\u2019s floor summary (House Clerk)</a>') + "</div>" : "") +
         dbg + attrib();
@@ -281,7 +281,7 @@
         (nowt && nowt !== "string" ? '<div class="lx"><b>On the floor:</b> ' + esc(nowt) + "</div>" : "") +
         '<div class="lchart">' + Site.tallyHTML(c) + "</div>" +
         '<div class="ln small">' + (t.p ? t.p + " present \u00b7 " : "") + t.nv + " not voting</div>" +
-        (more ? '<div class="lx more">' + more + "</div>" : "") + clerkHTML(3) + '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY, mx) + partyRow("Republican", R, Site.HEX.rY, mx) +
+        (more ? '<div class="lx more">' + more + "</div>" : "") + clerkHTML(1) + '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY, mx) + partyRow("Republican", R, Site.HEX.rY, mx) +
         (pt(O) ? partyRow("Other", O, Site.HEX.iY, mx) : "") + "</div>" +
         (DEBUG ? '<pre class="small" style="white-space:pre-wrap">' + esc(JSON.stringify({timer: v.timer, status: v.status, updatedAt: v.updatedAt, totals: v.counts.totals}, null, 1)) + "</pre>" : "") +
         '<div class="lf">Preliminary live tally from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. The official roll call is posted by the Clerk and appears in the list below after the next update.</div>';
