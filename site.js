@@ -146,10 +146,21 @@
       var D = pc(v.counts.blue), R = pc(v.counts.red), O = pc(v.counts.white);
       var members = t.y + t.n + t.p + t.nv;   /* every member on the roll, voted or not */
       var c = {yes: t.y, no: t.n, dY: D.y, dN: D.n, rY: R.y, rN: R.n, iY: O.y, iN: O.n, nv: t.p + t.nv,
-               mY: t.y * 2 > members, mN: t.n * 2 > members};   /* check / X once a majority of ALL members has voted that way */
+               mY: false, mN: false};
+      /* Check / X appear once the result cannot change whatever the members who have not voted do.
+         Simple majority: more than half of all members voted yes (check) or no (X).
+         Two-thirds votes (suspend the rules, veto override, constitutional amendments): yes from 2/3 of all members passes it, no from more than 1/3 of all members blocks it.
+         A finished two-thirds vote is judged on the Yeas and Nays cast, as the House does. */
+      var two = /suspend(?:ing)? the rules|veto|two[- ]thirds|2\/3|constitutional amendment/i.test([rc.description, rc.question, rc.type, rc.name].join(" "));
+      if (two) {
+        var base = open ? members : t.y + t.n;
+        c.mY = t.y * 3 >= 2 * base && t.y > 0; c.mN = t.n * 3 > base;
+        if (c.mY && c.mN) c.mY = false;
+      } else { c.mY = t.y * 2 > members; c.mN = t.n * 2 > members; }
+      c.two = two;
       var pt = function (x) { return x.y + x.n + x.p + x.nv; }, mx = Math.max(pt(D), pt(R), pt(O));
       box.className = open ? "live open" : "live";
-      box.innerHTML = head(open ? "House vote in progress" : "House vote just closed", (rc.number ? " · Roll call " + esc(rc.number) : "") + (open ? esc(left(v)) : ""), open ? true : "on") +
+      box.innerHTML = head(open ? "House vote in progress" : "House vote just closed", (rc.number ? " · Roll call " + esc(rc.number) : "") + (two ? " · Needs a two-thirds majority" : "") + (open ? esc(left(v)) : ""), open ? true : "on") +
         '<div class="lt">' + esc([b.number, b.title].filter(Boolean).join(" — ") || rc.description || "") + (rc.description && b.number ? " · " + esc(rc.description) : "") + "</div>" +
         '<div class="lchart">' + Site.tallyHTML(c) + "</div>" +
         '<div class="ln small">' + (t.p ? t.p + " present \u00b7 " : "") + t.nv + " not voting</div>" +
