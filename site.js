@@ -91,16 +91,24 @@
     var DEBUG = /[?&]live_debug=1/.test(location.search);
     var TL = [["next_votes", "Next votes"], ["first_votes", "First votes"], ["last_votes", "Last votes"], ["first_last_votes", "First and last votes"],
               ["morning_hour", "Morning hour"], ["legislative_business", "Legislative business"], ["last_votes_week", "Last votes of the week"]];
+    /* The House counts as in session when the feed says so by a flag OR by what it reports the floor is doing now (now.value, for example
+       "daily_business" or "voting"). The feed can omit the flags entirely during ordinary debate. Words that mean the House is out are not counted. */
+    function isIn(f) {
+      var fl = (f && f.flags) || {}, nv = String((f && f.now && f.now.value) || "").toLowerCase();
+      if (fl.floor_activity || fl.voting || fl.live_video) return true;
+      return !!nv && !/adjourn|recess|not.?in.?session|no.?session|out|closed|none|idle/.test(nv);
+    }
     function plain(t) { return String(t || "").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim().slice(0, 300); }
     function clock(ts) { var d = new Date(ts); return isNaN(d) ? "" : d.toLocaleString(undefined, {weekday: "short", hour: "numeric", minute: "2-digit"}); }
     function strip(text, label) {   /* the feed repeats the label inside the text ("First votes: ..."); keep it once */
       var t = plain(text), re = new RegExp("^\\s*" + label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*(?:are|is|will be|:|-|–|—)?\\s*(?:expected\\s*)?(?:at|by|around)?\\s*", "i");
-      return t.replace(re, "").replace(/^[:\-–—\s]+/, "");
+      return t.replace(re, "").replace(/^\s*(?:first\/last|first and last|next|last|first) votes\s*(?:are|is|will be|:)?\s*/i, "").replace(/^[:\-–—\s]+/, "");
     }
     function head(title, extra, on) {
       return '<div class="lh"><span class="dot' + (on === true ? " vote" : on === "on" ? " on" : " off") + '"></span><b>' + title + "</b>" + (extra || "") +
         '<span class="lnext" id="lnext"></span></div>';
     }
+    function clerkDay() { return new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"}).replace(/-/g, ""); }
     function floorPanel() {
       var f = last;
       if (!f) { box.style.display = "none"; return; }
@@ -110,7 +118,7 @@
         var body = strip(x.text, p[1]), when = x.timeStamp ? clock(x.timeStamp) : "";
         rows += "<div><b>" + p[1] + ":</b> " + (when ? "<b>" + esc(when) + "</b>" : "") + (when && body ? " — " : "") + esc(body) + "</div>";
       });
-      var status = plain(now.text), inSession = fl.floor_activity || fl.voting || fl.live_video;
+      var status = plain(now.text), inSession = isIn(f);
       box.className = inSession ? "live" : "live idle";   /* green while the House is in session, gray when it is not */
       var dbg = DEBUG ? '<pre class="small" style="white-space:pre-wrap">' + esc(JSON.stringify(f, null, 1).slice(0, 3000)) + "</pre>" : "";
       /* The feed has no flag that says the House is out, so "in session" is shown only when the feed reports floor activity;
@@ -120,7 +128,8 @@
       }
       box.innerHTML = head("House floor", (inSession ? " · In session" : "") + (fl.voting_day ? " · Voting day" : ""), inSession ? "on" : false) +
         (status ? '<div class="lt">' + esc(status) + "</div>" : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
-        (fl.live_video && f.floor_video && /^https?:/.test(f.floor_video.url || "") ? '<div class="lp"><a href="' + esc(f.floor_video.url) + '" target="_blank" rel="noopener">Watch the House floor live</a></div>' : "") +
+        (inSession ? '<div class="lp"><a href="' + esc(f.floor_video && /^https?:/.test(f.floor_video.url || "") ? f.floor_video.url : "https://live.house.gov") + '" target="_blank" rel="noopener">Watch the House floor live</a>' +
+          '<a href="https://clerk.house.gov/floor/' + clerkDay() + '" target="_blank" rel="noopener">Today\u2019s floor summary (House Clerk)</a></div>' : "") +
         dbg + attrib();
       box.style.display = "";
     }
@@ -184,7 +193,7 @@
       var f = last, v = f && f.votes;
       if (!v || !v.counts) { floorPanel(); return; }
       var open = v.status === "open" || (f.now && f.now.value === "voting");
-      var age = v.updatedAt ? (Date.now() - new Date(v.updatedAt).getTime()) / 60000 : 999;
+      var stamp = v.updatedAt || (v.timer && v.timer.timestamp), age = stamp ? (Date.now() - new Date(stamp).getTime()) / 60000 : 999;
       if (!open && !(age < 20)) { floorPanel(); return; }
       var rc = v.roll_call || {}, b = rc.bill || {}, t = pc(v.counts.totals);
       var D = pc(v.counts.blue), R = pc(v.counts.red), O = pc(v.counts.white);
@@ -237,7 +246,7 @@
           if (!r.ok) throw new Error(r.status);
           last = await r.json(); fails = 0; fetchedAt = Date.now();
           var open = last.votes && (last.votes.status === "open" || (last.now && last.now.value === "voting"));
-          var fl = last.flags || {}, active = open || fl.floor_activity || fl.voting_day || fl.voting || fl.live_video;
+          var fl = last.flags || {}, active = open || isIn(last) || fl.voting_day;
           wait = open ? INTERVAL.vote : active ? INTERVAL.active : INTERVAL.quiet;
           draw();
         }
