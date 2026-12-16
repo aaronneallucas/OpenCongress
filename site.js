@@ -98,7 +98,7 @@
       return t.replace(re, "").replace(/^[:\-–—\s]+/, "");
     }
     function head(title, extra, on) {
-      return '<div class="lh"><span class="dot' + (on === true ? "" : on === "on" ? " on" : " off") + '"></span><b>' + title + "</b>" + (extra || "") +
+      return '<div class="lh"><span class="dot' + (on === true ? " vote" : on === "on" ? " on" : " off") + '"></span><b>' + title + "</b>" + (extra || "") +
         '<span class="lnext" id="lnext"></span></div>';
     }
     function floorPanel() {
@@ -111,12 +111,12 @@
         rows += "<div><b>" + p[1] + ":</b> " + (when ? "<b>" + esc(when) + "</b>" : "") + (when && body ? " — " : "") + esc(body) + "</div>";
       });
       var status = plain(now.text), inSession = fl.floor_activity || fl.voting || fl.live_video;
-      box.className = "live calm";
+      box.className = inSession ? "live" : "live idle";   /* green while the House is in session, gray when it is not */
       var dbg = DEBUG ? '<pre class="small" style="white-space:pre-wrap">' + esc(JSON.stringify(f, null, 1).slice(0, 3000)) + "</pre>" : "";
       /* The feed has no flag that says the House is out, so "in session" is shown only when the feed reports floor activity;
          otherwise the box says what the feed says and makes no claim either way. */
       if (!status && !rows && !inSession && !fl.voting_day) {
-        box.innerHTML = head("House floor", " · No floor activity reported right now", false) + dbg + attrib(); box.style.display = ""; return;
+        box.innerHTML = head("House floor", " · Not in session (no floor activity reported right now)", false) + dbg + attrib(); box.style.display = ""; return;
       }
       box.innerHTML = head("House floor", (inSession ? " · In session" : "") + (fl.voting_day ? " · Voting day" : ""), inSession ? "on" : false) +
         (status ? '<div class="lt">' + esc(status) + "</div>" : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
@@ -127,13 +127,14 @@
     function attrib() { return '<div class="lf">Floor information from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. Schedules can change.</div>'; }
     function num(x) { x = Number(x); return isFinite(x) ? x : 0; }
     function pc(c) { c = c || {}; return {y: num(c.yeas), n: num(c.nays), p: num(c.present), nv: num(c.not_voting)}; }
-    function partyRow(label, c, color) {
-      var tot = c.y + c.n + c.p + c.nv || 1;
-      return '<div class="lpr"><span class="lpn">' + label + '</span><div class="lpb">' +
+    function partyRow(label, c, color, mx) {
+      /* the bar is as long as the party is large (the biggest party fills the track); yes on the left, no on the right, gray in the middle for everyone who has not voted */
+      var tot = c.y + c.n + c.p + c.nv || 1, w = (tot / (mx || tot)) * 100, gray = c.p + c.nv;
+      return '<div class="lpr"><span class="lpn">' + label + '</span><div class="lpw"><div class="lpb" style="width:' + w.toFixed(1) + '%" title="' + tot + ' members">' +
         (c.y ? '<i style="width:' + c.y / tot * 100 + '%;background:' + color + '" title="Yes"></i>' : "") +
-        (c.n ? '<i style="width:' + c.n / tot * 100 + '%;background:' + color + ';opacity:.4" title="No"></i>' : "") +
-        (c.p || c.nv ? '<i style="width:' + (c.p + c.nv) / tot * 100 + '%;background:#d0d5dd" title="Present / not voting"></i>' : "") + '</div><span class="lpt">' +
-        c.y + " yes · " + c.n + " no" + (c.p ? " · " + c.p + " present" : "") + (c.nv ? " · " + c.nv + " not voting" : "") + "</span></div>";
+        (gray ? '<i style="width:' + gray / tot * 100 + '%;background:#d0d5dd" title="Present / not voting"></i>' : "") +
+        (c.n ? '<i style="width:' + c.n / tot * 100 + '%;background:' + color + ';opacity:.4" title="No"></i>' : "") + '</div></div><span class="lpt">' +
+        c.y + " yes · " + c.n + " no" + (c.p ? " · " + c.p + " present" : "") + (c.nv ? " · " + c.nv + " not voting" : "") + " · " + tot + " members</span></div>";
     }
     function draw() {
       var f = last, v = f && f.votes;
@@ -143,14 +144,17 @@
       if (!open && !(age < 20)) { floorPanel(); return; }
       var rc = v.roll_call || {}, b = rc.bill || {}, t = pc(v.counts.totals);
       var D = pc(v.counts.blue), R = pc(v.counts.red), O = pc(v.counts.white);
-      var c = {yes: t.y, no: t.n, dY: D.y, dN: D.n, rY: R.y, rN: R.n, iY: O.y, iN: O.n};
+      var members = t.y + t.n + t.p + t.nv;   /* every member on the roll, voted or not */
+      var c = {yes: t.y, no: t.n, dY: D.y, dN: D.n, rY: R.y, rN: R.n, iY: O.y, iN: O.n, nv: t.p + t.nv,
+               mY: t.y * 2 > members, mN: t.n * 2 > members};   /* check / X once a majority of ALL members has voted that way */
+      var pt = function (x) { return x.y + x.n + x.p + x.nv; }, mx = Math.max(pt(D), pt(R), pt(O));
       box.className = open ? "live open" : "live";
-      box.innerHTML = head(open ? "House vote in progress" : "House vote just closed", (rc.number ? " · Roll call " + esc(rc.number) : "") + (open ? esc(left(v)) : ""), open ? true : false) +
+      box.innerHTML = head(open ? "House vote in progress" : "House vote just closed", (rc.number ? " · Roll call " + esc(rc.number) : "") + (open ? esc(left(v)) : ""), open ? true : "on") +
         '<div class="lt">' + esc([b.number, b.title].filter(Boolean).join(" — ") || rc.description || "") + (rc.description && b.number ? " · " + esc(rc.description) : "") + "</div>" +
         '<div class="lchart">' + Site.tallyHTML(c) + "</div>" +
         '<div class="ln small">' + (t.p ? t.p + " present \u00b7 " : "") + t.nv + " not voting</div>" +
-        '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY) + partyRow("Republican", R, Site.HEX.rY) +
-        (O.y + O.n + O.p ? partyRow("Other", O, Site.HEX.iY) : "") + "</div>" +
+        '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY, mx) + partyRow("Republican", R, Site.HEX.rY, mx) +
+        (pt(O) ? partyRow("Other", O, Site.HEX.iY, mx) : "") + "</div>" +
         (DEBUG ? '<pre class="small" style="white-space:pre-wrap">' + esc(JSON.stringify({timer: v.timer, status: v.status, updatedAt: v.updatedAt, totals: v.counts.totals}, null, 1)) + "</pre>" : "") +
         '<div class="lf">Preliminary live tally from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. The official roll call is posted by the Clerk and appears in the list below after the next update.</div>';
       box.style.display = "";
@@ -400,14 +404,19 @@
     if ("dY" in c) segs = ["dY", "rY", "iY", "dN", "rN", "iN"].map(function (k) { return [N(c[k]), Site.HEX[k]]; });
     else segs = [[yes, "#1e8e4e"], [no, "#c62828"]];
     var yp = tot ? (100 * yes / tot).toFixed(1) : "0.0", np = tot ? (100 - parseFloat(yp)).toFixed(1) : "0.0";
-    var h = '<div class="tw">' + (noPills ? "" : '<div class="pills"><span class="pill y">YES ' + yes + '</span><span class="pill n">NO ' + no + "</span></div>");
+    var nv = N(c.nv), all = tot + nv;   /* live box: members who have not voted fill the middle of the bar in gray */
+    var h = '<div class="tw">' + (noPills ? "" : '<div class="pills"><span class="pill y">YES ' + yes + "</span>" + (c.mY ? '<span class="tk" title="A majority of all members voted yes">&#10003;</span>' : "") + '<span class="pill n">NO ' + no + "</span>" + (c.mN ? '<span class="tx" title="A majority of all members voted no">&#10007;</span>' : "") + "</div>");
     if (tot) {
       h += '<div class="brk">' +
         (yes ? '<div style="flex:' + yes + '"><span class="cy">' + yp + "%</span></div>" : "") +
+        (nv ? '<div class="gap" style="flex:' + nv + '"></div>' : "") +
         (no ? '<div style="flex:' + no + '"><span class="cn">' + np + "%</span></div>" : "") + "</div>";
     }
-    h += '<div class="tbar">' + segs.map(function (s) {
-      return s[0] ? '<i style="width:' + (s[0] / (tot || 1) * 100) + '%;background:' + s[1] + '"></i>' : "";
+    var bar = segs.map(function (s) { return [s[0], s[1]]; });
+    if (nv && "dY" in c) bar.splice(3, 0, [nv, "#d0d5dd"]);
+    else if (nv) bar.splice(1, 0, [nv, "#d0d5dd"]);
+    h += '<div class="tbar">' + bar.map(function (s) {
+      return s[0] ? '<i style="width:' + (s[0] / (all || 1) * 100) + '%;background:' + s[1] + '"></i>' : "";
     }).join("") + "</div></div>";
     return h;
   };

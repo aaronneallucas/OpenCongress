@@ -157,3 +157,13 @@ a.chip.pa{background:#fff6d6;border-color:#e6c75a}
 .photo{width:96px;height:120px;object-fit:cover;border-radius:8px;border:1px solid var(--line);float:right;margin:0 0 10px 16px}
 
 .live.open{border-color:#e6b3b3;background:#fff6f6}.live.open .dot{background:#d92d20;animation:lv 1.2s infinite}.live:not(.open) .dot{animation:none}
+
+/* ---- live floor box: gray when the House is not in session, green when it is; dot flashes green (floor active) or red (vote open) ---- */
+.live{border-color:#7cc99a;background:#e8f6ed}.live.open{border-color:#7cc99a;background:#e8f6ed}
+.live.idle{border-color:#d0d5dd;background:#f2f4f7}.live.idle .lnext{color:#667085}
+.live .dot{width:11px;height:11px;background:#12b76a;animation:lv 1.2s infinite}.live .dot.on{background:#12b76a;animation:lv 1.2s infinite}
+.live .dot.vote{background:#d92d20;animation:lv 1s infinite}.live .dot.off{background:#98a2b3;animation:none}
+.live:not(.open) .dot.on{animation:lv 1.2s infinite}
+.live .lpw{height:12px}.live .lpb{height:12px}
+.pills{align-items:center}.pills .tk,.pills .tx{font-size:22px;font-weight:900;line-height:1}.pills .tk{color:#1e8e4e}.pills .tx{color:#c62828}
+.brk .gap{border:0;background:none}
