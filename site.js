@@ -77,6 +77,21 @@
     var box = document.createElement("div");
     box.id = "livestrip"; box.className = "live"; box.style.display = "none";
     nav.parentNode.insertBefore(box, nav.nextSibling);
+    /* The banner is redrawn every second while a vote has a timer. Skip the redraw when nothing changed, and keep the scroll position of the
+       expanded floor summary when something did, so the list does not jump back to the top. */
+    (function () {
+      var raw = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML"), prev = "";
+      Object.defineProperty(box, "innerHTML", {
+        get: function () { return raw.get.call(box); },
+        set: function (h) {
+          if (h === prev && box.firstChild) return;
+          prev = h;
+          var old = box.querySelector(".clall"), top = old ? old.scrollTop : 0;
+          raw.set.call(box, h);
+          var nw = box.querySelector(".clall"); if (nw && top) nw.scrollTop = top;
+        }
+      });
+    })();
     var esc = Site.esc, last = null, fetchedAt = 0, nextAt = 0, fails = 0, timer = null;
     var INTERVAL = {vote: 5000, active: 20000, quiet: 600000};   // vote in progress / floor active / nothing happening
     function clockSecs(x) {   /* timer.value holds the time left as "9:44" (or "1:02:03"); seconds_remaining is unreliable */
