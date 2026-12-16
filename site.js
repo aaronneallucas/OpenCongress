@@ -125,6 +125,50 @@
       box.style.display = "";
     }
     function attrib() { return '<div class="lf">Floor information from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. Schedules can change.</div>'; }
+    /* ---- link to the bill's page on this site, plus sponsor / cosponsors / latest action from the saved bill data ---- */
+    var EX = {}, LATEST = null;
+    Site.congresses().then(function (i) { LATEST = i && i.congresses && Math.max.apply(null, i.congresses.map(function (c) { return c.congress; })); }).catch(function () {});
+    function billRef(b) {
+      if (!b) return null;
+      var m = /^([a-z]+)(\d+)-(\d+)$/i.exec(String(b.id || "")), ty, n, cg;
+      if (m) { ty = m[1].toUpperCase(); n = +m[2]; cg = +m[3]; }
+      else {
+        m = /^([A-Z]+?)(\d+)$/.exec(String(b.number || "").replace(/[.\s]/g, "").toUpperCase());
+        if (!m) return null;
+        ty = m[1]; n = +m[2]; cg = LATEST;
+        if (b.type) ty = String(b.type).toUpperCase();
+      }
+      if (!cg || !n || !/^(HR|S|HRES|SRES|HJRES|SJRES|HCONRES|SCONRES)$/.test(ty)) return null;
+      return {ty: ty, n: n, cg: cg, key: cg + ty + n, href: "bill.html?congress=" + cg + "&type=" + ty + "&number=" + n};
+    }
+    async function loadExtra(ref) {
+      EX[ref.key] = {html: ""};
+      try {
+        var meta = await Site.json("data/billlist/" + ref.cg + "/meta.json"), chunk = meta.chunk || 2000;
+        var rows = await Site.json("data/billlist/" + ref.cg + "/" + ref.ty + "-" + Math.floor((ref.n - 1) / chunk) + ".json");
+        var rec = rows.filter(function (r) { return r.n === ref.n; })[0] || null;
+        var dir = await Site.json("data/members/directory.json").catch(function () { return []; });
+        var det = await Site.chunkGet("data/billdetail/" + ref.cg, ref.ty, ref.n), parts = [];
+        if (rec && rec.s) {
+          var e = dir.filter(function (x) { return x.id === rec.s; })[0];
+          if (e) { var c = (e.c && e.c[ref.cg]) || {};
+            parts.push('<b>Sponsor:</b> <a href="' + Site.memberHref(rec.s, ref.cg) + '">' + esc(e.first + " " + e.last) + "</a> (" + esc((c.party || rec.sp || "") + (c.state ? "-" + c.state : "") + (c.district ? "-" + c.district : "")) + ")"); }
+        }
+        if (rec && rec.d) parts.push("<b>Introduced:</b> " + esc(Site.fmtDate(rec.d)));
+        if (rec) {
+          var tot = (rec.cd || 0) + (rec.cr || 0) + (rec.ci || 0);
+          parts.push("<b>Cosponsors:</b> " + tot + (tot ? " (" + [rec.cd ? rec.cd + " D" : "", rec.cr ? rec.cr + " R" : "", rec.ci ? rec.ci + " other" : ""].filter(Boolean).join(", ") + (rec.cd && rec.cr ? ", bipartisan" : "") + ")" : ""));
+        }
+        var html = parts.length ? '<div class="lx">' + parts.join(" \u00b7 ") + "</div>" : "";
+        var acts = (det && det.a) || [];
+        if (acts.length) {
+          var la = acts.slice().sort(function (a, b) { return String(a.d || "") < String(b.d || "") ? -1 : 1; })[acts.length - 1];
+          html += '<div class="lx"><b>Latest action' + (la.d ? " (" + esc(Site.fmtDate(la.d)) + ")" : "") + ":</b> " + esc(Site.clip(la.t || "", 260)) + "</div>";
+        }
+        EX[ref.key] = {html: html};
+        draw();
+      } catch (e) { /* the bill is not in the saved data yet: the banner still links to its page */ }
+    }
     function num(x) { x = Number(x); return isFinite(x) ? x : 0; }
     function pc(c) { c = c || {}; return {y: num(c.yeas), n: num(c.nays), p: num(c.present), nv: num(c.not_voting)}; }
     function partyRow(label, c, color, mx) {
@@ -160,11 +204,20 @@
       c.two = two;
       var pt = function (x) { return x.y + x.n + x.p + x.nv; }, mx = Math.max(pt(D), pt(R), pt(O));
       box.className = open ? "live open" : "live";
+      var ref = billRef(b), ex = "";
+      if (ref) { if (!EX[ref.key]) loadExtra(ref); ex = (EX[ref.key] || {}).html || ""; }
+      var tl = f.timeline || {}, fl = f.flags || {}, more = "", nowt = plain((f.now || {}).text);
+      TL.forEach(function (p) { var x = tl[p[0]]; if (x && (x.text || x.timeStamp) && (p[0] === "next_votes" || p[0] === "last_votes" || p[0] === "first_votes")) {
+        var body = strip(x.text, p[1]), when = x.timeStamp ? clock(x.timeStamp) : "";
+        more += "<div><b>" + p[1] + ":</b> " + (when ? "<b>" + esc(when) + "</b>" : "") + (when && body ? " \u2014 " : "") + esc(body) + "</div>"; } });
+      if (fl.live_video && f.floor_video && /^https?:/.test(f.floor_video.url || "")) more += '<div><a href="' + esc(f.floor_video.url) + '" target="_blank" rel="noopener">Watch the House floor live</a></div>';
       box.innerHTML = head(open ? "House vote in progress" : "House vote just closed", (rc.number ? " · Roll call " + esc(rc.number) : "") + (two ? " · Needs a two-thirds majority" : "") + (open ? esc(left(v)) : ""), open ? true : "on") +
-        '<div class="lt">' + esc([b.number, b.title].filter(Boolean).join(" — ") || rc.description || "") + (rc.description && b.number ? " · " + esc(rc.description) : "") + "</div>" +
+        '<div class="lt">' + (ref ? '<a href="' + ref.href + '" title="Open this bill on Open Congress">' : "") + esc([b.number, b.title].filter(Boolean).join(" \u2014 ") || rc.description || "") + (ref ? "</a>" : "") + (rc.description && b.number ? " \u00b7 " + esc(rc.description) : "") +
+        (rc.question && rc.question !== rc.description ? " \u00b7 " + esc(rc.question) : "") + "</div>" + ex +
+        (nowt && nowt !== "string" ? '<div class="lx"><b>On the floor:</b> ' + esc(nowt) + "</div>" : "") +
         '<div class="lchart">' + Site.tallyHTML(c) + "</div>" +
         '<div class="ln small">' + (t.p ? t.p + " present \u00b7 " : "") + t.nv + " not voting</div>" +
-        '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY, mx) + partyRow("Republican", R, Site.HEX.rY, mx) +
+        (more ? '<div class="lx more">' + more + "</div>" : "") + '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY, mx) + partyRow("Republican", R, Site.HEX.rY, mx) +
         (pt(O) ? partyRow("Other", O, Site.HEX.iY, mx) : "") + "</div>" +
         (DEBUG ? '<pre class="small" style="white-space:pre-wrap">' + esc(JSON.stringify({timer: v.timer, status: v.status, updatedAt: v.updatedAt, totals: v.counts.totals}, null, 1)) + "</pre>" : "") +
         '<div class="lf">Preliminary live tally from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. The official roll call is posted by the Clerk and appears in the list below after the next update.</div>';
