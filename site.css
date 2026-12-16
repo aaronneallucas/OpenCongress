@@ -168,3 +168,4 @@ a.chip.pa{background:#fff6d6;border-color:#e6c75a}
 .pills{align-items:center}.pills .tk,.pills .tx{font-size:22px;font-weight:900;line-height:1}.pills .tk{color:#1e8e4e}.pills .tx{color:#c62828}
 .brk .gap{border:0;background:none}
 .live .lx{font-size:13px;margin:3px 0}.live .lx.more{margin-top:8px;padding-top:6px;border-top:1px solid #cfe3d6}.live .lt a{color:inherit;font-weight:600}
+.live .lx.cur{font-weight:500}.live .lx.more .lx{margin:3px 0}

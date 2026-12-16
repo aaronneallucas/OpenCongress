@@ -72,6 +72,8 @@
     try { cfg = await Site.json("data/live.json"); } catch (e) {}
     var LIVE_URL = window.LIVE_URL || (cfg && cfg.file ? String(cfg.file) : (cfg && cfg.url ? String(cfg.url).replace(/\/+$/, "") + "/floor" : ""));
     if (!LIVE_URL) return;
+    /* Optional second Worker route /clerk?date=YYYYMMDD returns the House Clerk's floor XML for that day (the Clerk's site cannot be read by browsers directly). */
+    var CLERK_URL = cfg && cfg.url ? String(cfg.url).replace(/\/+$/, "") + "/clerk" : "";
     var box = document.createElement("div");
     box.id = "livestrip"; box.className = "live"; box.style.display = "none";
     nav.parentNode.insertBefore(box, nav.nextSibling);
@@ -108,6 +110,58 @@
       return '<div class="lh"><span class="dot' + (on === true ? " vote" : on === "on" ? " on" : " off") + '"></span><b>' + title + "</b>" + (extra || "") +
         '<span class="lnext" id="lnext"></span></div>';
     }
+    /* ---- House Clerk floor actions: what the House is doing right now (debate on a bill, a motion, a recess ...) ---- */
+    var CL = null, clAt = 0, clFail = 0, BT2 = {"house-bill": "HR", "senate-bill": "S", "house-resolution": "HRES", "senate-resolution": "SRES",
+      "house-joint-resolution": "HJRES", "senate-joint-resolution": "SJRES", "house-concurrent-resolution": "HCONRES", "senate-concurrent-resolution": "SCONRES"};
+    function billHref(u) {
+      var m = /(\d+)(?:st|nd|rd|th)-congress\/([a-z-]+)\/(\d+)/.exec(String(u || ""));
+      return m && BT2[m[2]] ? "bill.html?congress=" + m[1] + "&type=" + BT2[m[2]] + "&number=" + m[3] : "";
+    }
+    function parseClerk(xml) {
+      var doc = new DOMParser().parseFromString(xml, "text/xml");
+      if (doc.getElementsByTagName("parsererror").length) return null;
+      var out = [];
+      Array.prototype.forEach.call(doc.getElementsByTagName("floor_action"), function (fa) {
+        var g = function (t) { var e = fa.getElementsByTagName(t)[0]; return e ? e.textContent.replace(/\s+/g, " ").trim() : ""; };
+        var d = fa.getElementsByTagName("action_description")[0]; if (!d) return;
+        var html = "", len = 0, cut = false;
+        Array.prototype.forEach.call(d.childNodes, function (n) {
+          if (cut) return;
+          var txt = n.textContent.replace(/\s+/g, " ");
+          if (!txt.trim() && n.nodeType === 3) { html += " "; return; }
+          if (len + txt.length > 340) { txt = txt.slice(0, Math.max(0, 340 - len)).replace(/\s+\S*$/, "") + "\u2026"; cut = true; }
+          len += txt.length;
+          var href = n.nodeType === 1 && n.getAttribute("rel") === "bill" ? billHref(n.getAttribute("href")) : "";
+          html += href ? '<a href="' + href + '">' + esc(txt) + "</a>" : esc(txt);
+        });
+        html = html.replace(/\s+([.,;:)])/g, "$1").replace(/\(\s+/g, "(").replace(/\s+/g, " ").trim();
+        var tm = g("action_time").replace(/\s*-\s*$/, "").replace(/:\d\d(?=\s*[AP]\.M\.)/, "");
+        out.push({time: tm, item: g("action_item"), html: html});
+      });
+      return out;   /* the Clerk lists the newest action first */
+    }
+    async function pollClerk() {
+      if (!CLERK_URL || Date.now() - clAt < 55000 || Date.now() < clFail) return;
+      clAt = Date.now();
+      try {
+        var r = await fetch(CLERK_URL + "?date=" + clerkDay());
+        if (!r.ok) throw new Error(r.status);
+        var list = parseClerk(await r.text());
+        if (!list) throw new Error("xml");
+        CL = list; clFail = 0; draw();
+      } catch (e) { clFail = Date.now() + 300000; }   /* try again in 5 minutes; the banner works without it */
+    }
+    function clerkHTML(n) {
+      if (!CL || !CL.length) return "";
+      var rows = CL.slice(0, n).map(function (a, i) { return '<div class="lx' + (i ? "" : " cur") + '"><b>' + esc(a.time) + " ET</b> \u2014 " + a.html + "</div>"; }).join("");
+      return '<div class="lx more"><b>Latest on the House floor</b> <span class="small">(House Clerk, newest first)</span>' + rows +
+        '<div class="small"><a href="https://clerk.house.gov/floor/' + clerkDay() + '" target="_blank" rel="noopener">Full floor summary</a></div></div>';
+    }
+    function clerkNow() {   /* the bill the House is working on now: the newest of the last few actions that names one */
+      if (!CL) return "";
+      var a = CL.slice(0, 4).filter(function (x) { return x.item; })[0];
+      return a ? a.item : "";
+    }
     function clerkDay() { return new Date().toLocaleDateString("en-CA", {timeZone: "America/New_York"}).replace(/-/g, ""); }
     function floorPanel() {
       var f = last;
@@ -126,10 +180,11 @@
       if (!status && !rows && !inSession && !fl.voting_day) {
         box.innerHTML = head("House floor", " · Not in session (no floor activity reported right now)", false) + dbg + attrib(); box.style.display = ""; return;
       }
+      var cn = inSession ? clerkNow() : "";
       box.innerHTML = head("House floor", (inSession ? " · In session" : "") + (fl.voting_day ? " · Voting day" : ""), inSession ? "on" : false) +
-        (status ? '<div class="lt">' + esc(status) + "</div>" : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
+        (status ? '<div class="lt">' + esc(status) + (cn ? " \u00b7 considering " + esc(cn) : "") + "</div>" : "") + (inSession ? clerkHTML(6) : "") + (rows ? '<div class="lp" style="display:block">' + rows + "</div>" : "") +
         (inSession ? '<div class="lp"><a href="' + esc(f.floor_video && /^https?:/.test(f.floor_video.url || "") ? f.floor_video.url : "https://live.house.gov") + '" target="_blank" rel="noopener">Watch the House floor live</a>' +
-          '<a href="https://clerk.house.gov/floor/' + clerkDay() + '" target="_blank" rel="noopener">Today\u2019s floor summary (House Clerk)</a></div>' : "") +
+          (CL && CL.length ? "" : '<a href="https://clerk.house.gov/floor/' + clerkDay() + '" target="_blank" rel="noopener">Today\u2019s floor summary (House Clerk)</a>') + "</div>" : "") +
         dbg + attrib();
       box.style.display = "";
     }
@@ -226,7 +281,7 @@
         (nowt && nowt !== "string" ? '<div class="lx"><b>On the floor:</b> ' + esc(nowt) + "</div>" : "") +
         '<div class="lchart">' + Site.tallyHTML(c) + "</div>" +
         '<div class="ln small">' + (t.p ? t.p + " present \u00b7 " : "") + t.nv + " not voting</div>" +
-        (more ? '<div class="lx more">' + more + "</div>" : "") + '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY, mx) + partyRow("Republican", R, Site.HEX.rY, mx) +
+        (more ? '<div class="lx more">' + more + "</div>" : "") + clerkHTML(3) + '<div class="lparty">' + partyRow("Democratic", D, Site.HEX.dY, mx) + partyRow("Republican", R, Site.HEX.rY, mx) +
         (pt(O) ? partyRow("Other", O, Site.HEX.iY, mx) : "") + "</div>" +
         (DEBUG ? '<pre class="small" style="white-space:pre-wrap">' + esc(JSON.stringify({timer: v.timer, status: v.status, updatedAt: v.updatedAt, totals: v.counts.totals}, null, 1)) + "</pre>" : "") +
         '<div class="lf">Preliminary live tally from <a href="https://domewatch.us/api" target="_blank" rel="noopener">DomeWatch</a>, a service of the House Democratic Whip’s office. The official roll call is posted by the Clerk and appears in the list below after the next update.</div>';
@@ -249,13 +304,14 @@
           var fl = last.flags || {}, active = open || isIn(last) || fl.voting_day;
           wait = open ? INTERVAL.vote : active ? INTERVAL.active : INTERVAL.quiet;
           draw();
+          if (isIn(last) || open) pollClerk();
         }
       } catch (e) { fails++; wait = Math.min(300000, 30000 * fails); if (fails >= 3) { box.style.display = "none"; wait = 600000; } }
       nextAt = Date.now() + wait;
       timer = setTimeout(loop, wait);
     }
     function loop() { if (document.hidden) { nextAt = Date.now() + 5000; timer = setTimeout(loop, 5000); return; } poll(); }
-    setInterval(function () { if (box.style.display !== "none") { if (last && last.votes && last.votes.timer) draw(); tickNext(); } }, 1000);
+    setInterval(function () { if (last && isIn(last) && !document.hidden) pollClerk(); if (box.style.display !== "none") { if (last && last.votes && last.votes.timer) draw(); tickNext(); } }, 1000);
     loop();
   };
 
