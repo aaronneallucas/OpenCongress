@@ -356,19 +356,19 @@ def district_of(members, bio, state):
 
 
 def senator_id(members, state, first, last):
-    """Senate XML has no Bioguide ID, so match on state + name against the member list."""
-    L = nname(last)
+    """Senate XML has no Bioguide ID, so match on state + last name + first name against the member list.
+    Only a member whose last term is in the Senate can match. Returns a placeholder "SEN-..." id when nobody does,
+    and the caller then refreshes the member list (a senator sworn in mid-Congress is not in a cached list)."""
+    L, f = nname(last), nname(first)
     c = [i for i, v in members.items()
-         if v[2] == state and nname((v[1] or "").split(",")[0]) == L]
+         if v[2] == state and nname((v[1] or "").split(",")[0]) == L and (v[3] or "").lower().startswith("sen")]
     if len(c) > 1:
-        s = [i for i in c if (members[i][3] or "").lower().startswith("sen")]
-        c = s or c
-    if len(c) > 1:
-        f = nname(first)
         s = [i for i in c
              if nname(((members[i][1] or "").split(",")[-1].strip().split(" ") or [""])[0]) == f]
         c = s or c
-    return c[0] if len(c) == 1 else "SEN-%s-%s" % (state, nname(last))
+    if len(c) == 1:
+        return c[0]
+    return "SEN-%s-%s" % (state, L)
 
 
 # ---------------------------------------------------------------- legacy migration
@@ -636,11 +636,13 @@ def process_senate(cg, max_new):
                     break  # three in a row past the last vote: we have reached the end
                 continue
             misses = 0
-            if any(r["state"] not in {v[2] for v in members.values()} for r in rows) and not refreshed:
-                members = get_members(cg, force=True)
-                refreshed = True
             for r in rows:
                 r["id"] = senator_id(members, r["state"], r["first"], r["last"])
+            if any(r["id"].startswith("SEN-") for r in rows) and not refreshed:
+                members = get_members(cg, force=True)   # a newly sworn-in senator is not in the cached list
+                refreshed = True
+                for r in rows:
+                    r["id"] = senator_id(members, r["state"], r["first"], r["last"])
             p = vote_path("senate", cg, ss, meta["roll"])
             save_json(p, dict(meta, members=rows))
             yes = sum(vkind(r["vote"]) == "Y" for r in rows)
