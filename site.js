@@ -540,6 +540,22 @@
     return null;
   };
   Site.clip = function (s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, "") + "\u2026" : s; };
+  /* Major votes: data/major-votes.json maps "chamber-congress-session-roll" to {"title": "..."}. Marked votes get a star, a yellow background and the custom title. */
+  Site.loadMajors = async function () {
+    if (Site._mj) return Site._mj;
+    var j = {};
+    try { j = await Site.json("data/major-votes.json"); } catch (e) {}
+    Site._mj = j && typeof j === "object" ? j : {};
+    return Site._mj;
+  };
+  Site.majorKey = function (ch, cg, session, roll) { return [ch, cg, session, roll].join("-"); };
+  Site.major = function (ch, cg, v) {
+    var m = (Site._mj || {})[Site.majorKey(ch, cg || v.congress, v.session, v.roll)];
+    return m ? (typeof m === "string" ? {title: m} : m) : null;
+  };
+  Site.majorLine = function (m) {   /* star + custom title, for vote lists */
+    return '<div class="mtitle"><span class="star" aria-hidden="true">\u2605</span> ' + Site.esc(m.title || "Major vote") + "</div>";
+  };
   Site.voteTitle = function (j) {
     return "Roll Call " + j.roll + (j.bill ? " \u2014 " + Site.billLabel(j.bill) : (j.question ? " \u2014 " + j.question : ""));
   };

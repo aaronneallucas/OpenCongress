@@ -66,11 +66,11 @@ function newest(list) {
   })[0];
 }
 async function card(ch, cg) {
-  var name = Site.chamberName(ch), html = '<div class="hc"><h2>Latest ' + name + " vote</h2>";
+  var name = Site.chamberName(ch), html = '<div class="hc" id="hc-' + ch + '"><h2>Latest ' + name + " vote</h2>";
   try {
     var idx = await Site.json("data/" + ch + "/" + cg + "/index.json"), v = newest(idx);
     if (!v) throw new Error("none");
-    var rp = Site.resultPill(v.result), TB = await Site.bills(cg);
+    var rp = Site.resultPill(v.result), TB = await Site.bills(cg), mj = (await Site.loadMajors(), Site.major(ch, cg, v));
     if (!("dY" in v) && v.file) {
       /* older saved votes without party counts: work them out from the vote's own file */
       try {
@@ -88,7 +88,8 @@ async function card(ch, cg) {
     }
     var sub = [Site.ordinal(cg) + " Congress", v.question, Site.fmtDate(v.date)];
     if (rp && !rp.known) sub.push(v.result);
-    html += '<div class="vt"><a href="' + Site.voteHref(ch, cg, v.session, v.roll) + '">' + esc(Site.voteTitle(v)) + "</a>" +
+    if (mj) html = html.replace('<div class="hc"', '<div class="hc major"');
+    html += (mj ? Site.majorLine(mj) : "") + '<div class="vt"><a href="' + Site.voteHref(ch, cg, v.session, v.roll) + '">' + esc(Site.voteTitle(v)) + "</a>" +
       (rp && rp.known ? '<span class="pill ' + rp.c + '">' + rp.text.charAt(0) + rp.text.slice(1).toLowerCase() + "</span>" : "") + "</div>" +
       '<p class="m">' + sub.filter(Boolean).map(esc).join(" · ") + "</p>" +
       (Site.context(v, TB) ? '<p class="m" style="color:var(--fg)">' + esc(Site.clip(Site.context(v, TB), 160)) + "</p>" : "") +

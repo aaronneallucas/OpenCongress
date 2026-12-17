@@ -10,7 +10,8 @@
 <div id="nav"></div>
 <h1 id="h">Roll Call Votes</h1>
 <p class="sub" id="sub"></p>
-<input id="find" type="search" placeholder="Search by bill, topic, or roll number" style="margin-bottom:14px">
+<input id="find" type="search" placeholder="Search by bill, topic, or roll number" style="margin-bottom:6px">
+<label class="small" style="display:block;margin:0 0 12px"><input type="checkbox" id="majonly"> <span style="color:#d49a00">&#9733;</span> Major votes only</label>
 <div id="pg1"></div>
 <div id="list"></div>
 <div id="pg2"></div>
@@ -65,15 +66,18 @@ var TB = {};
 function draw() {
   var q = document.getElementById("find").value.toLowerCase();
   var f = IDX.filter(function (v) {
-    return !q || [v.bill, v.question, v.title, v.result, "roll " + v.roll, v.roll, Site.fmtDate(v.date)].join(" ").toLowerCase().indexOf(q) > -1;
+    var mj = Site.major(CH, CG, v);
+    if (document.getElementById("majonly").checked && !mj) return false;
+    return !q || [v.bill, v.question, v.title, v.result, "roll " + v.roll, v.roll, Site.fmtDate(v.date), mj ? mj.title : ""].join(" ").toLowerCase().indexOf(q) > -1;
   });
   var pages = Math.max(1, Math.ceil(f.length / SIZE));
   if (LO > pages) LO = pages; if (HI > pages) HI = pages; if (HI < LO) HI = LO;
   var vis = f.slice((LO - 1) * SIZE, HI * SIZE);
   document.getElementById("list").innerHTML = vis.map(function (v) {
     var other = ("present" in v) ? "Present " + v.present + " · Not voting " + v.notVoting : "";
-    return '<a class="row vr" data-k="' + vk(v) + '" href="' + Site.voteHref(CH, CG, v.session, v.roll) + '">' +
-      '<div class="vl"><div class="t">' + (v.bill ? "<b>" + esc(v.bill) + "</b> · " : "") + esc(v.question || "Roll call") + "</div>" +
+    var mj = Site.major(CH, CG, v);
+    return '<a class="row vr' + (mj ? " major" : "") + '" data-k="' + vk(v) + '" href="' + Site.voteHref(CH, CG, v.session, v.roll) + '">' +
+      '<div class="vl">' + (mj ? Site.majorLine(mj) : "") + '<div class="t">' + (v.bill ? "<b>" + esc(v.bill) + "</b> · " : "") + esc(v.question || "Roll call") + "</div>" +
       (Site.context(v, TB) ? '<div class="tt">' + esc(Site.clip(Site.context(v, TB), 150)) + "</div>" : "") +
       (v.title && v.title !== v.question ? '<div class="tt">' + esc(v.title) + "</div>" : "") +
       '<div class="m">Roll ' + v.roll + " · " + esc(Site.fmtDate(v.date)) + (v.result ? " · " + esc(v.result) : "") + "</div>" +
@@ -89,6 +93,7 @@ function draw() {
   vis.forEach(function (v, i) { setTimeout(function () { enrich(v); }, i * 60); });
 }
 document.getElementById("find").oninput = function () { LO = HI = 1; draw(); };
+document.getElementById("majonly").onchange = function () { LO = HI = 1; draw(); };
 
 (async function () {
   Site.nav("votes");
@@ -102,6 +107,7 @@ document.getElementById("find").oninput = function () { LO = HI = 1; draw(); };
   try {
     IDX = await Site.json("data/" + CH + "/" + CG + "/index.json");
     TB = await Site.bills(CG);
+    await Site.loadMajors();
   } catch (e) {
     document.getElementById("msg").textContent = "No saved votes found yet for the " + Site.ordinal(CG) + " Congress " + Site.chamberName(CH) + " (" + e.message + ").";
     return;

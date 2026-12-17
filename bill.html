@@ -124,8 +124,9 @@ function card(k,v,d){return'<div class="card"><div class="k">'+esc(k)+'</div><di
     return'<div class="row"><div class="t"><a href="'+Site.hearingHref(CG,m[0])+'"><b>'+esc(m[3]||"Meeting")+'</b></a></div><div class="m">'+esc(m[4]||"Meeting")+" · "+(m[2]?esc(Site.fmtDate(m[2])):"date not listed")+" · "+Site.chamberName(m[1])+"</div></div>"}).join(""):'<p class="small">No hearings or meetings that name this bill have been saved.</p>';
   var votes=[];r[3].forEach(function(v){if(v.bill===key)votes.push(v)});r[4].forEach(function(v){if(v.bill===key)votes.push(v)});
   votes.sort(function(a,b){return(b.date||"")<(a.date||"")?-1:1});
-  document.getElementById("votes").innerHTML=votes.map(function(v){var rp=Site.resultPill(v.result),ctx=Site.context(v,T);
-    return'<a class="row" href="'+Site.voteHref(v.chamber,CG,v.session,v.roll)+'"><div class="t"><b>'+esc(Site.chamberName(v.chamber))+" Roll Call "+v.roll+"</b> · "+esc(v.question||"")+(rp&&rp.known?' <span class="pill '+rp.c+'" style="font-size:11px;padding:1px 8px">'+esc(rp.text)+"</span>":"")+"</div>"+
+  await Site.loadMajors();
+  document.getElementById("votes").innerHTML=votes.map(function(v){var rp=Site.resultPill(v.result),ctx=Site.context(v,T),mj=Site.major(v.chamber,CG,v);
+    return'<a class="row'+(mj?" major":"")+'" href="'+Site.voteHref(v.chamber,CG,v.session,v.roll)+'">'+(mj?Site.majorLine(mj):"")+'<div class="t"><b>'+esc(Site.chamberName(v.chamber))+" Roll Call "+v.roll+"</b> · "+esc(v.question||"")+(rp&&rp.known?' <span class="pill '+rp.c+'" style="font-size:11px;padding:1px 8px">'+esc(rp.text)+"</span>":"")+"</div>"+
       (v.amendment?'<div class="tt">'+esc(Site.clip(ctx,200))+"</div>":"")+'<div class="m">'+esc(Site.fmtDate(v.date))+(v.yes!=null?" · Yes "+v.yes+" · No "+v.no:"")+"</div></a>"}).join("")||'<p class="small">No roll call votes on this bill have been saved.</p>';
   var cnts={votes:votes.length,act:acts.length,cos:rec?D+R+O:0,hear:hx.length},order=["votes","act","cos","hear"],pick=order.filter(function(t){return cnts[t]>0})[0];
   if(pick&&pick!=="votes")document.querySelector('#btabs [data-t="'+pick+'"]').click();

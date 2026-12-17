@@ -46,7 +46,9 @@ h1 .pill{font-size:15px;vertical-align:middle;margin-left:8px}
 <div id="nav"></div>
 <h1 id="h1"><span id="ht">Vote Map</span><span class="pill" id="tr" style="display:none"></span></h1>
 <p class="sub" id="bill"></p>
+<div id="majorbox"></div>
 <p id="ctx" style="font-size:17px;margin:4px 0 10px;max-width:900px"></p>
+<div id="medit"></div>
 <p class="small" id="ttl" style="margin:0 0 4px"></p>
 <p class="small" id="links"></p>
 
@@ -458,10 +460,25 @@ async function go(){
   od.style.display=i<INDEX.length-1?"":"none";if(i<INDEX.length-1)od.href=Site.voteHref(CH,CG,INDEX[i+1].session,INDEX[i+1].roll);
   try{
     stat("Loading…");
-    var j=await Site.json(INDEX[i].file);
-    load(j);showLinks(j);stat("");youBox(k);
+    var j=await Site.json(INDEX[i].file);await Site.loadMajors();
+    load(j);showLinks(j);stat("");youBox(k);majorUI(j);
     Site.bills(j.congress||k.cg).then(function(T){var c=Site.context(j,T);var el=document.getElementById("ctx");el.textContent=c;el.style.display=c?"":"none"});
   }catch(e){stat("Could not load that vote ("+e.message+")")}}
+/* Major votes: a star and a custom title (data/major-votes.json). Add ?edit=1 to the address to get the small form that writes the line for you. */
+function majorUI(j){
+  var m=Site.major(CH,CG,j),box=document.getElementById("majorbox"),ed=document.getElementById("medit"),key=Site.majorKey(CH,CG,j.session,j.roll);
+  box.innerHTML=m?'<div class="majorbox">'+Site.majorLine(m)+'<div class="small">Marked as a major vote</div></div>':"";
+  var h=document.getElementById("ht");
+  if(m){h.textContent=m.title;document.title=m.title+" \u2014 "+Site.chamberName(CH)}
+  if(!/(^|[?&])edit=1/.test(location.search)){ed.innerHTML="";return}
+  var url="https://github.com/aaronneallucas/OpenCongress/edit/main/data/major-votes.json";
+  ed.innerHTML='<div class="medit"><b>\u2605 Mark as a major vote</b><br><label class="small">Title<br><input type="text" id="mt" value="'+Site.esc(m?m.title:"")+'" placeholder="Passes Bill Requiring Release of Epstein Files"></label>'+
+    '<div class="small">Add this line inside the braces of <a href="'+url+'" target="_blank" rel="noopener">data/major-votes.json</a> (put a comma after the line above it). To remove a major vote, delete its line.</div><pre id="mline"></pre>'+
+    '<button type="button" id="mcopy">Copy line</button> <a href="'+url+'" target="_blank" rel="noopener">Open the file on GitHub</a></div>';
+  function line(){var t=document.getElementById("mt").value.trim()||"Major vote";document.getElementById("mline").textContent='  "'+key+'": {"title": '+JSON.stringify(t)+'}'}
+  document.getElementById("mt").oninput=line;line();
+  document.getElementById("mcopy").onclick=function(){var t=document.getElementById("mline").textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){document.getElementById("mcopy").textContent="Copied"},function(){})};
+}
 (async function(){
   Site.nav("votes");
   if(!location.hash){
