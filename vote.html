@@ -470,7 +470,7 @@ function majorUI(j){
   var m=Site.major(CH,CG,j),box=document.getElementById("majorbox"),ed=document.getElementById("medit"),key=Site.majorKey(CH,CG,j.session,j.roll);
   box.innerHTML=m?'<div class="majorbox">'+Site.majorLine(m)+'<div class="small">Marked as a major vote</div></div>':"";
   var h=document.getElementById("ht");
-  if(m){h.textContent=m.title;document.title=m.title+" \u2014 "+Site.chamberName(CH)}
+  if(m){h.textContent="Major vote: "+(m.title||"Untitled");document.title="Major vote: "+(m.title||"Untitled")+" \u2014 "+Site.chamberName(CH)}
   if(!/(^|[?&])edit=1/.test(location.search)){ed.innerHTML="";return}
   var url="https://github.com/aaronneallucas/OpenCongress/edit/main/data/major-votes.json";
   ed.innerHTML='<div class="medit"><b>\u2605 Mark as a major vote</b><br><label class="small">Title<br><input type="text" id="mt" value="'+Site.esc(m?m.title:"")+'" placeholder="Passes Bill Requiring Release of Epstein Files"></label>'+

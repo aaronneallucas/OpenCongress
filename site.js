@@ -554,7 +554,7 @@
     return m ? (typeof m === "string" ? {title: m} : m) : null;
   };
   Site.majorLine = function (m) {   /* star + custom title, for vote lists */
-    return '<div class="mtitle"><span class="star" aria-hidden="true">\u2605</span> ' + Site.esc(m.title || "Major vote") + "</div>";
+    return '<div class="mtitle"><span class="star" aria-hidden="true">\u2605</span> <span class="mlabel">Major vote:</span> ' + Site.esc(m.title || "Untitled") + "</div>";
   };
   Site.voteTitle = function (j) {
     return "Roll Call " + j.roll + (j.bill ? " \u2014 " + Site.billLabel(j.bill) : (j.question ? " \u2014 " + j.question : ""));
