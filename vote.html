@@ -65,6 +65,7 @@ h1 .pill{font-size:15px;vertical-align:middle;margin-left:8px}
 <div class="filters" id="filters"></div>
 <div class="cols"></div>
 <div id="tip" role="tooltip"></div>
+<p class="foot" style="text-align:right;margin:24px 0 8px"><a id="adminlink" href="?edit=1" title="Mark this vote as a major vote">admin</a></p>
 
 <script src="site.js"></script>
 <script>
@@ -493,6 +494,10 @@ function majorUI(j){
   go();
 })();
 window.addEventListener("hashchange",go);
+/* "admin" (bottom right) opens this same vote with the major-vote form showing */
+function adminLink(){var l=document.getElementById("adminlink"),on=/(^|[?&])edit=1/.test(location.search);
+  l.href=location.pathname+(on?"":"?edit=1")+location.hash;l.textContent=on?"close admin":"admin"}
+adminLink();window.addEventListener("hashchange",adminLink);
 </script>
 </body>
 </html>
